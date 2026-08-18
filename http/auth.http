@@ -1,0 +1,68 @@
+###
+# 用户认证接口本地联调。请求经 hmtt-gateway 转发至 hmtt-user。
+# 在 IntelliJ HTTP Client 中选择 "dev" 环境后，按从上到下的顺序执行。
+# 密码等本机凭证保存在项目根目录的 http-client.private.env.json，且不会提交 Git。
+
+@baseUrl = {{baseUrl}}
+@phone = {{devPhone}}
+@password = {{devPassword}}
+
+### 登录：保存 Access Token 与 Refresh Cookie，且响应 JSON 中不应出现 Refresh Token
+# @name login
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "{{phone}}",
+  "password": "{{password}}"
+}
+
+> {% 
+  client.test("登录成功", function() {
+    client.assert(response.status === 200, "登录请求应返回 200");
+    client.assert(response.body.data.accessToken, "响应应返回 Access Token");
+    client.assert(!response.body.data.refreshToken, "响应 JSON 不应暴露 Refresh Token");
+    client.assert(response.headers.valueOf("Set-Cookie").includes("HttpOnly"), "Refresh Cookie 必须是 HttpOnly");
+  });
+  client.global.set("accessToken", response.body.data.accessToken);
+  client.global.set("refreshCookie", response.headers.valueOf("Set-Cookie").split(";")[0]);
+%}
+
+### 刷新：使用登录响应中的 Refresh Cookie，轮换 Access Token 和 Refresh Cookie
+# @name refresh
+POST {{baseUrl}}/api/v1/auth/refresh
+Cookie: {{refreshCookie}}
+
+> {% 
+  client.test("刷新成功", function() {
+    client.assert(response.status === 200, "刷新请求应返回 200");
+    client.assert(response.body.data.accessToken, "刷新响应应返回新的 Access Token");
+    client.assert(response.headers.valueOf("Set-Cookie").includes("HttpOnly"), "刷新后 Cookie 必须仍为 HttpOnly");
+  });
+  client.global.set("accessToken", response.body.data.accessToken);
+  client.global.set("refreshCookie", response.headers.valueOf("Set-Cookie").split(";")[0]);
+%}
+
+### 登出：按当前 Access Token 删除 Redis 中对应的会话，并清理浏览器 Cookie
+# @name logout
+POST {{baseUrl}}/api/v1/auth/logout
+Authorization: Bearer {{accessToken}}
+Cookie: {{refreshCookie}}
+
+> {% 
+  client.test("登出成功", function() {
+    client.assert(response.status === 200, "登出请求应返回 200");
+    client.assert(response.headers.valueOf("Set-Cookie").includes("Max-Age=0"), "登出应清除 Refresh Cookie");
+  });
+%}
+
+### 验证登出：旧 Refresh Token 已被删除，应返回 401
+# @name refreshAfterLogout
+POST {{baseUrl}}/api/v1/auth/refresh
+Cookie: {{refreshCookie}}
+
+> {% 
+  client.test("登出后刷新被拒绝", function() {
+    client.assert(response.status === 401, "已注销会话不能再次刷新");
+  });
+%}

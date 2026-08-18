@@ -1,0 +1,60 @@
+# hmtt-article 面试题库
+
+## 1. article 模块如何接收一篇审核通过的稿件？
+
+`ArticlePublishedEventConsumer` 监听 RabbitMQ 队列，收到 JSON 后反序列化为 `ArticlePublishedEvent`，再交给 `ArticlePublicationService.publish`。服务将事件内容转换成 `article_info` 的正式公开文章。
+
+消费者只处理发布事件，不知道 media 服务的数据库和实体结构，因此两个服务可以独立演进。
+
+## 2. 为什么消息消费一定要做幂等？
+
+消息系统通常至少一次投递：发送方重试、网络超时或消费者重启都可能让同一消息再次到达。若每次都直接 insert，就会出现重复文章。
+
+当前 `article_info.source_media_article_id` 有唯一约束，`ArticleInfoMapper.insertIfAbsent` 使用 `ON DUPLICATE KEY UPDATE`。同一来源稿件再次消费时保持原记录，其他数据库错误不会被静默吞掉。
+
+## 3. 为什么不使用 `INSERT IGNORE` 做幂等？
+
+`INSERT IGNORE` 会把很多非重复错误也降级成警告，例如部分数据问题可能被掩盖。当前改为 `ON DUPLICATE KEY UPDATE source_media_article_id = article_info.source_media_article_id`，只把唯一键冲突按幂等处理，其他错误仍然抛出，排查更可靠。
+
+## 4. 公开文章查询为什么只查 `PUBLISHED` 状态？
+
+`ArticleReadServiceImpl` 的列表和详情查询都带 `status=PUBLISHED`。这是一道服务端数据边界，避免未来存在草稿、下线或删除状态时，仅靠前端隐藏而导致未公开内容被 URL 直接访问。
+
+找不到已发布文章时抛出 `ArticleNotFoundException`，由 `GlobalExceptionHandler` 返回 404。
+
+## 5. 列表接口为什么不直接返回全文？
+
+列表页只需要标题、频道、发布时间和摘要。`ArticleReadServiceImpl` 截取正文前 120 个字符生成摘要，避免一页文章列表传输大量正文，降低数据库查询后的网络传输与前端渲染负担。
+
+详情接口才返回完整正文。这是列表和详情分开 DTO 的原因。
+
+## 6. 分页是如何实现的？
+
+使用 MyBatis-Plus 的 `PaginationInnerInterceptor`，数据库类型配置为 MySQL。读取服务使用 `Page.of(page, size)` 查询，接口限制页码至少 1、每页大小 1 到 100，避免客户端传一个极大 size 把数据库和网络拖慢。
+
+排序按 `publish_time` 倒序，再按 ID 倒序，保证发布时间相同时分页顺序仍然稳定。
+
+## 7. 为什么要单独引入 `mybatis-plus-jsqlparser`？
+
+MyBatis-Plus 的分页拦截器依赖 JSqlParser 解析和改写分页 SQL。在当前版本中该能力已经拆成独立依赖，只引入 MyBatis-Plus starter 不一定能满足分页插件运行要求。
+
+发现缺少该依赖后，项目明确引入与 MyBatis-Plus 相同版本的 `mybatis-plus-jsqlparser`，并用 `ArticleControllerTest` 验证分页查询。
+
+## 8. 文章公开接口如何通过网关访问？
+
+article 服务提供 `/api/v1/articles` 列表和 `/api/v1/articles/{id}` 详情。网关配置 `hmtt-article-read` 路由，将这两个路径通过 `lb://hmtt-article` 转发；同时白名单仅放行 `GET /api/v1/articles/**`。
+
+因此阅读不需要登录，未来的文章写操作即使路径相近，也不会因 GET 白名单而被放行。
+
+## 9. 文章模块数据库如何初始化和演进？
+
+`V1__create_article_tables.sql` 创建频道表和文章表，频道是固定基础数据；文章表含 `source_media_article_id` 唯一索引及频道关联。Flyway 负责启动时执行并记录版本，避免团队成员手工建表结果不同。
+
+数据源、Flyway、RabbitMQ 等连接配置通过 Nacos 的 `hmtt-article.yaml` 管理，本地配置使用环境变量默认值支持开发启动。
+
+## 10. 消费失败后为什么配置 `default-requeue-rejected: false`？
+
+非法 JSON 或无法处理的事件如果无限重新入队，会导致同一坏消息不断消费、报错并占满队列。当前关闭默认重新入队，避免无限循环。
+
+更完善的生产方案会结合死信队列、告警和人工补偿；当前项目已先把无限重试这一明显风险挡住，后续可继续完善失败消息治理。
+

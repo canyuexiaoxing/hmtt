@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: hmtt-user
+  profiles:
+    active: dev
+  cloud:
+    nacos:
+      server-addr: localhost:8848
+      discovery:
+        namespace: dev
+        group: HMTT_GROUP
+      config:
+        namespace: dev
+        group: HMTT_GROUP
+        file-extension: yaml
+  config:
+    import:
+      - optional:nacos:${spring.application.name}.yaml
+
+logging:
+  level:
+    com.hmtt: info

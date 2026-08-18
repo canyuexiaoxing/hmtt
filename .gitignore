@@ -1,0 +1,23 @@
+# Local middleware data
+/docker/data/
+
+# Local Codex and Docker CLI state
+.agents/
+.docker-cli-config/
+
+# Local authentication secrets
+hmtt-user/.local-secrets/
+hmtt-gateway/.local-secrets/
+http-client.private.env.json
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# Java build output
+target/
+
+# IDE files
+.idea/
+.run/
+*.iml

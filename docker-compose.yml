@@ -1,0 +1,66 @@
+services:
+  nacos:
+    image: nacos/nacos-server:v2.3.2
+    container_name: hmtt-nacos
+    restart: unless-stopped
+    environment:
+      MODE: standalone
+      NACOS_AUTH_ENABLE: "false"
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      JVM_XMN: 128m
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+      - "9849:9849"
+    volumes:
+      - ./docker/data/nacos/logs:/home/nacos/logs
+      - ./docker/data/nacos/data:/home/nacos/data
+
+  mysql:
+    image: mysql:8.4
+    container_name: hmtt-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - ./docker/data/mysql:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: hmtt-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command:
+      - redis-server
+      - --requirepass
+      - hmtt123456
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+    volumes:
+      - ./docker/data/redis:/data
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: hmtt-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: hmtt
+      RABBITMQ_DEFAULT_PASS: hmtt123456
+      TZ: Asia/Shanghai
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - ./docker/data/rabbitmq:/var/lib/rabbitmq

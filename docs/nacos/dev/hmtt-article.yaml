@@ -1,0 +1,29 @@
+server:
+  port: 51803
+
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/hmtt_article?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USERNAME:hmtt}
+    password: ${MYSQL_PASSWORD:hmtt123456}
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    validate-on-migrate: true
+    clean-disabled: true
+    out-of-order: false
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:hmtt}
+    password: ${RABBITMQ_PASSWORD:hmtt123456}
+    listener:
+      simple:
+        default-requeue-rejected: false
+
+logging:
+  level:
+    com.hmtt: info

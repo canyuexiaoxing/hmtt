@@ -1,0 +1,55 @@
+server:
+  port: 51800
+
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:hmtt123456}
+      database: 0
+      timeout: 3s
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: hmtt-user-auth
+              uri: lb://hmtt-user
+              predicates:
+                - Path=/api/v1/auth/**
+            - id: hmtt-article-read
+              uri: lb://hmtt-article
+              predicates:
+                - Path=/api/v1/articles,/api/v1/articles/**
+          globalcors:
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              '[/**]':
+                allowed-origin-patterns:
+                  - http://localhost:*
+                  - http://127.0.0.1:*
+                allowed-methods:
+                  - GET
+                  - POST
+                  - PUT
+                  - DELETE
+                  - OPTIONS
+                allowed-headers:
+                  - Authorization
+                  - Content-Type
+                allow-credentials: true
+                max-age: 3600
+
+hmtt:
+  gateway:
+    auth:
+      enabled: true
+      public-key-path: ${HMTT_AUTH_JWT_PUBLIC_KEY_PATH}
+      public-endpoints:
+        - method: POST
+          path: /api/v1/auth/login
+        - method: POST
+          path: /api/v1/auth/refresh
+        - method: GET
+          path: /api/v1/articles/**
