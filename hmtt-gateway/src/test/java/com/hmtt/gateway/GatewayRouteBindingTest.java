@@ -11,7 +11,7 @@ import org.springframework.cloud.gateway.route.RouteLocator;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Verifies that the external authentication path is explicitly bound to the user service.
+ * Verifies that external API paths are explicitly bound to their owning services.
  */
 @SpringBootTest(
         classes = GatewayApplication.class,
@@ -25,7 +25,10 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "spring.cloud.gateway.server.webflux.routes[0].predicates[0]=Path=/api/v1/auth/**",
                 "spring.cloud.gateway.server.webflux.routes[1].id=hmtt-article-read",
                 "spring.cloud.gateway.server.webflux.routes[1].uri=lb://hmtt-article",
-                "spring.cloud.gateway.server.webflux.routes[1].predicates[0]=Path=/api/v1/articles/**"
+                "spring.cloud.gateway.server.webflux.routes[1].predicates[0]=Path=/api/v1/articles/**",
+                "spring.cloud.gateway.server.webflux.routes[2].id=hmtt-media",
+                "spring.cloud.gateway.server.webflux.routes[2].uri=lb://hmtt-media",
+                "spring.cloud.gateway.server.webflux.routes[2].predicates[0]=Path=/api/v1/media/**"
         })
 class GatewayRouteBindingTest {
 
@@ -50,5 +53,15 @@ class GatewayRouteBindingTest {
 
         assertThat(route).isNotNull();
         assertThat(route.getUri()).isEqualTo(URI.create("lb://hmtt-article"));
+    }
+
+    @Test
+    void shouldResolveMediaRouteToMediaService() {
+        Route route = routeLocator.getRoutes()
+                .filter(candidate -> "hmtt-media".equals(candidate.getId()))
+                .blockFirst();
+
+        assertThat(route).isNotNull();
+        assertThat(route.getUri()).isEqualTo(URI.create("lb://hmtt-media"));
     }
 }

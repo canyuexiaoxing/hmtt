@@ -5,6 +5,10 @@ import com.hmtt.gateway.config.GatewayAuthProperties;
 import com.hmtt.gateway.security.AuthenticatedPrincipal;
 import com.hmtt.gateway.security.GatewayAccessTokenVerifier;
 import com.hmtt.gateway.security.GatewayLoginSessionRepository;
+import com.hmtt.gateway.security.GatewayUserRole;
+import com.hmtt.gateway.security.GatewayUserRoleClient;
+import com.hmtt.gateway.security.UserRoleNotFoundException;
+import com.hmtt.gateway.security.UserRoleUnavailableException;
 import org.junit.jupiter.api.Test;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.http.HttpHeaders;
@@ -80,7 +84,9 @@ class GatewayAuthenticationFilterTest {
         UUID sessionId = UUID.randomUUID();
         when(verifier.verify("access-token")).thenReturn(new AuthenticatedPrincipal(1001L, sessionId));
         when(repository.findUserId(sessionId)).thenReturn(Optional.of(1001L));
-        GatewayAuthenticationFilter filter = filter(verifier, repository);
+        GatewayUserRoleClient userRoleClient = mock(GatewayUserRoleClient.class);
+        when(userRoleClient.findRole(1001L)).thenReturn(reactor.core.publisher.Mono.just(GatewayUserRole.USER));
+        GatewayAuthenticationFilter filter = filter(verifier, repository, userRoleClient);
         AtomicReference<ServerHttpRequest> forwardedRequest = new AtomicReference<>();
         GatewayFilterChain chain = exchange -> {
             forwardedRequest.set(exchange.getRequest());
@@ -88,10 +94,11 @@ class GatewayAuthenticationFilterTest {
         };
 
         filter.filter(exchange(HttpMethod.POST, "/api/v1/auth/logout", "Bearer access-token",
-                "forged-user", "forged-session"), chain).block();
+                "forged-user", "forged-session", "forged-role"), chain).block();
 
         assertThat(forwardedRequest.get().getHeaders().getFirst("X-User-Id")).isEqualTo("1001");
         assertThat(forwardedRequest.get().getHeaders().getFirst("X-Session-Id")).isEqualTo(sessionId.toString());
+        assertThat(forwardedRequest.get().getHeaders().getFirst("X-User-Role")).isEqualTo("USER");
     }
 
     @Test
@@ -110,13 +117,58 @@ class GatewayAuthenticationFilterTest {
         org.mockito.Mockito.verifyNoInteractions(chain);
     }
 
+    @Test
+    void shouldRejectRequestWhenCurrentUserIsNoLongerAvailable() {
+        GatewayAccessTokenVerifier verifier = mock(GatewayAccessTokenVerifier.class);
+        GatewayLoginSessionRepository repository = mock(GatewayLoginSessionRepository.class);
+        GatewayUserRoleClient userRoleClient = mock(GatewayUserRoleClient.class);
+        UUID sessionId = UUID.randomUUID();
+        when(verifier.verify("access-token")).thenReturn(new AuthenticatedPrincipal(1001L, sessionId));
+        when(repository.findUserId(sessionId)).thenReturn(Optional.of(1001L));
+        when(userRoleClient.findRole(1001L)).thenReturn(reactor.core.publisher.Mono.error(new UserRoleNotFoundException()));
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        MockServerWebExchange exchange = exchange(HttpMethod.POST, "/api/v1/auth/logout", "Bearer access-token");
+
+        filter(verifier, repository, userRoleClient).filter(exchange, chain).block();
+
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        org.mockito.Mockito.verifyNoInteractions(chain);
+    }
+
+    @Test
+    void shouldReturnServiceUnavailableWhenUserRoleCannotBeRead() {
+        GatewayAccessTokenVerifier verifier = mock(GatewayAccessTokenVerifier.class);
+        GatewayLoginSessionRepository repository = mock(GatewayLoginSessionRepository.class);
+        GatewayUserRoleClient userRoleClient = mock(GatewayUserRoleClient.class);
+        UUID sessionId = UUID.randomUUID();
+        when(verifier.verify("access-token")).thenReturn(new AuthenticatedPrincipal(1001L, sessionId));
+        when(repository.findUserId(sessionId)).thenReturn(Optional.of(1001L));
+        when(userRoleClient.findRole(1001L)).thenReturn(reactor.core.publisher.Mono.error(
+                new UserRoleUnavailableException("用户服务不可用")));
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+        MockServerWebExchange exchange = exchange(HttpMethod.POST, "/api/v1/auth/logout", "Bearer access-token");
+
+        filter(verifier, repository, userRoleClient).filter(exchange, chain).block();
+
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        org.mockito.Mockito.verifyNoInteractions(chain);
+    }
+
     private GatewayAuthenticationFilter filter() {
-        return filter(mock(GatewayAccessTokenVerifier.class), mock(GatewayLoginSessionRepository.class));
+        GatewayUserRoleClient userRoleClient = mock(GatewayUserRoleClient.class);
+        return filter(mock(GatewayAccessTokenVerifier.class), mock(GatewayLoginSessionRepository.class), userRoleClient);
     }
 
     private GatewayAuthenticationFilter filter(GatewayAccessTokenVerifier verifier,
                                                GatewayLoginSessionRepository repository) {
-        return new GatewayAuthenticationFilter(properties(), verifier, repository, new ObjectMapper());
+        GatewayUserRoleClient userRoleClient = mock(GatewayUserRoleClient.class);
+        return filter(verifier, repository, userRoleClient);
+    }
+
+    private GatewayAuthenticationFilter filter(GatewayAccessTokenVerifier verifier,
+                                               GatewayLoginSessionRepository repository,
+                                               GatewayUserRoleClient userRoleClient) {
+        return new GatewayAuthenticationFilter(properties(), verifier, repository, userRoleClient, new ObjectMapper());
     }
 
     private GatewayAuthProperties properties() {
@@ -140,6 +192,11 @@ class GatewayAuthenticationFilterTest {
 
     private MockServerWebExchange exchange(HttpMethod method, String path, String authorization,
                                            String userId, String sessionId) {
+        return exchange(method, path, authorization, userId, sessionId, null);
+    }
+
+    private MockServerWebExchange exchange(HttpMethod method, String path, String authorization,
+                                           String userId, String sessionId, String userRole) {
         MockServerHttpRequest.BaseBuilder<?> request = MockServerHttpRequest.method(method, path);
         if (authorization != null) {
             request.header(HttpHeaders.AUTHORIZATION, authorization);
@@ -149,6 +206,9 @@ class GatewayAuthenticationFilterTest {
         }
         if (sessionId != null) {
             request.header("X-Session-Id", sessionId);
+        }
+        if (userRole != null) {
+            request.header("X-User-Role", userRole);
         }
         return MockServerWebExchange.from(request);
     }

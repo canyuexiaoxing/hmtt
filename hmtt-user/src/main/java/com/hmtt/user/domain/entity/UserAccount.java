@@ -30,6 +30,11 @@ public class UserAccount {
      */
     private Integer status;
 
+    /**
+     * 当前用户角色：USER 普通用户，AUDITOR 审核员。
+     */
+    private String role;
+
     private LocalDateTime createdTime;
 
     private LocalDateTime updatedTime;
@@ -85,6 +90,14 @@ public class UserAccount {
 
     public void setStatus(Integer status) {
         this.status = status;
+    }
+
+    public String getRole() {
+        return role;
+    }
+
+    public void setRole(String role) {
+        this.role = role;
     }
 
     public LocalDateTime getCreatedTime() {

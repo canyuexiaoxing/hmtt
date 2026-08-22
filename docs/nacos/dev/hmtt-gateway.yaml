@@ -22,6 +22,10 @@ spring:
               uri: lb://hmtt-article
               predicates:
                 - Path=/api/v1/articles,/api/v1/articles/**
+            - id: hmtt-media
+              uri: lb://hmtt-media
+              predicates:
+                - Path=/api/v1/media,/api/v1/media/**
           globalcors:
             add-to-simple-url-handler-mapping: true
             cors-configurations:

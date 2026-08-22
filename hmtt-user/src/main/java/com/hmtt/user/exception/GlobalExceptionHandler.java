@@ -35,6 +35,19 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 处理内部角色查询中不可用的用户。
+     *
+     * @param exception 用户不可用异常
+     * @return HTTP 404 统一失败响应
+     */
+    @ExceptionHandler(UserNotFoundException.class)
+    public ResponseEntity<Result<Void>> handleUserNotFoundException(UserNotFoundException exception) {
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(Result.failure(HttpStatus.NOT_FOUND.value(), exception.getMessage()));
+    }
+
+    /**
      * 处理请求参数校验失败。
      *
      * @param exception 参数校验异常
