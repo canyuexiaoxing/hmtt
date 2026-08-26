@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         properties = {
                 "spring.cloud.nacos.config.enabled=false",
                 "spring.cloud.nacos.discovery.enabled=false",
-                "spring.datasource.url=jdbc:mysql://localhost:3306/hmtt_media?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true",
+                "spring.datasource.url=jdbc:mysql://localhost:3306/hmtt_media_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true",
                 "spring.datasource.username=hmtt",
                 "spring.datasource.password=hmtt123456",
                 "spring.rabbitmq.host=localhost",

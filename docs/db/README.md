@@ -68,6 +68,15 @@ hmtt_search
 搜索历史、关键词联想等搜索辅助数据
 ```
 
+自动化测试不与开发联调共用数据库。当前媒体模块使用：
+
+```text
+hmtt_media      开发与手动联调
+hmtt_media_test Maven 自动化测试
+```
+
+测试库允许测试创建和删除临时数据，不能配置为运行中 `hmtt-media` 服务的数据源。
+
 注意：第一阶段是“按业务库拆分设计”，不是复杂分库分表。
 
 ## 4. 账号规划
@@ -87,6 +96,7 @@ hmtt
 ```sql
 GRANT ALL PRIVILEGES ON hmtt_user.* TO 'hmtt'@'%';
 GRANT ALL PRIVILEGES ON hmtt_article.* TO 'hmtt'@'%';
+GRANT ALL PRIVILEGES ON hmtt_media_test.* TO 'hmtt'@'%';
 ```
 
 生产环境中不应直接复用开发环境密码，应通过环境变量、配置中心或密钥管理系统维护账号密码。

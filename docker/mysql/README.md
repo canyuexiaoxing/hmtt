@@ -9,6 +9,7 @@ MySQL 用于第一阶段的核心业务数据：
 - `hmtt_user`：用户服务数据库
 - `hmtt_article`：文章服务数据库
 - `hmtt_media`：自媒体稿件与审核服务数据库
+- `hmtt_media_test`：自媒体模块自动化测试专用数据库
 
 ## 2. Docker Compose 配置
 
@@ -109,6 +110,7 @@ password: hmtt123456
 hmtt_user
 hmtt_article
 hmtt_media
+hmtt_media_test
 ```
 
 Java 服务连接数据库时应使用业务账号 `hmtt`，不要使用 root 账号。
@@ -127,8 +129,9 @@ E:\workp\hmsc\docker\mysql\init\01-init-databases.sql
 hmtt_user
 hmtt_article
 hmtt_media
+hmtt_media_test
 hmtt 用户
-hmtt 用户对三个业务库的权限
+hmtt 用户对四个业务库的权限
 ```
 
 注意：MySQL 官方镜像只会在数据目录为空时执行 `/docker-entrypoint-initdb.d` 中的初始化脚本。
@@ -140,6 +143,8 @@ E:\workp\hmsc\docker\data\mysql
 ```
 
 那么修改初始化脚本后，重启容器不会自动重新执行脚本。
+
+对于已初始化的本地 MySQL，需要手动执行新增数据库和授权 SQL，或由项目维护人员执行一次相同的 `CREATE DATABASE`、`GRANT` 语句。
 
 ## 6. DataGrip / IntelliJ Database 连接
 
