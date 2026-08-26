@@ -1,6 +1,8 @@
 package com.hmtt.media.controller;
 
 import com.hmtt.media.domain.entity.MediaArticle;
+import com.hmtt.media.domain.vo.MediaArticleDetailVO;
+import com.hmtt.media.domain.vo.MediaArticlePageVO;
 import com.hmtt.media.exception.MediaArticleException;
 import com.hmtt.media.mapper.MediaArticleMapper;
 import com.hmtt.media.mapper.MediaAuditRecordMapper;
@@ -23,6 +25,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -92,6 +95,41 @@ class MediaArticleControllerTest {
 
         verify(mediaArticleService).updateDraft(eq(2001L), eq(1001L), any());
         verify(mediaArticleService).submitForReview(2001L, 1001L);
+    }
+
+    @Test
+    void shouldListOnlyCurrentUsersArticles() throws Exception {
+        when(mediaArticleService.listMine(2001L, 1, 20, null))
+                .thenReturn(new MediaArticlePageVO(1, 20, 0, java.util.List.of()));
+
+        mockMvc.perform(get("/api/v1/media/articles")
+                        .header("X-User-Id", "2001")
+                        .header("X-User-Role", "USER"))
+                .andExpect(status().isOk());
+
+        verify(mediaArticleService).listMine(2001L, 1, 20, null);
+    }
+
+    @Test
+    void shouldReadArticleDetailAsCurrentUser() throws Exception {
+        when(mediaArticleService.getMineDetail(2001L, 1001L))
+                .thenReturn(new MediaArticleDetailVO(1001L, 1L, "标题", "正文", "DRAFT",
+                        null, null, null, 0, null, null));
+
+        mockMvc.perform(get("/api/v1/media/articles/{articleId}", 1001L)
+                        .header("X-User-Id", "2001")
+                        .header("X-User-Role", "USER"))
+                .andExpect(status().isOk());
+
+        verify(mediaArticleService).getMineDetail(2001L, 1001L);
+    }
+
+    @Test
+    void shouldRejectInvalidPaginationParameters() throws Exception {
+        mockMvc.perform(get("/api/v1/media/articles?page=0&size=20")
+                        .header("X-User-Id", "2001")
+                        .header("X-User-Role", "USER"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

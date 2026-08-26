@@ -18,7 +18,7 @@ public class GatewayAuthConfiguration {
      */
     @Bean
     @LoadBalanced
-    public WebClient gatewayWebClient() {
-        return WebClient.builder().build();
+    public WebClient.Builder gatewayWebClientBuilder() {
+        return WebClient.builder();
     }
 }

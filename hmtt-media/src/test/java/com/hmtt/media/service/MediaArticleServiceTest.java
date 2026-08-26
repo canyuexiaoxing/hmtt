@@ -8,6 +8,8 @@ import com.hmtt.media.domain.dto.UpdateMediaArticleCommand;
 import com.hmtt.media.domain.entity.MediaArticle;
 import com.hmtt.media.domain.entity.MediaAuditRecord;
 import com.hmtt.media.domain.entity.MediaSensitiveWord;
+import com.hmtt.media.domain.vo.MediaArticleDetailVO;
+import com.hmtt.media.domain.vo.MediaArticlePageVO;
 import com.hmtt.media.exception.MediaArticleException;
 import com.hmtt.media.mapper.MediaAuditRecordMapper;
 import com.hmtt.media.mapper.MediaArticleMapper;
@@ -163,6 +165,30 @@ class MediaArticleServiceTest {
         MediaArticle rejectedArticle = mediaArticleMapper.selectById(article.getId());
         assertThat(rejectedArticle.getStatus()).isEqualTo(MediaArticleStatus.REJECTED.name());
         assertThat(rejectedArticle.getAuditReason()).contains("测试违禁词");
+    }
+
+    @Test
+    void shouldListOnlyArticlesOwnedByCurrentAuthor() {
+        assertThat(mediaArticleService).isNotNull();
+        MediaArticle ownArticle = persistArticle(AUTHOR_ID, MediaArticleStatus.DRAFT);
+        persistArticle(OTHER_AUTHOR_ID, MediaArticleStatus.REJECTED);
+
+        MediaArticlePageVO page = mediaArticleService.listMine(AUTHOR_ID, 1, 20, null);
+
+        assertThat(page.records()).singleElement().satisfies(article -> {
+            assertThat(article.id()).isEqualTo(ownArticle.getId());
+            assertThat(article.status()).isEqualTo(MediaArticleStatus.DRAFT.name());
+        });
+        assertThat(page.total()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRejectReadingArticleOwnedByAnotherAuthor() {
+        MediaArticle article = persistArticle(AUTHOR_ID, MediaArticleStatus.DRAFT);
+
+        assertThatThrownBy(() -> mediaArticleService.getMineDetail(OTHER_AUTHOR_ID, article.getId()))
+                .isInstanceOf(MediaArticleException.class)
+                .hasMessage("无权操作该稿件");
     }
 
     private MediaArticle persistArticle(Long authorId, MediaArticleStatus status) {

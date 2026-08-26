@@ -56,3 +56,8 @@ JWT 在有效期内签名正确就会通过，但用户登出、管理员禁用�
 
 解决方式是在对应启动环境显式设置变量，并保持公钥文件在本机私密目录中。这个问题说明配置要区分“IDE 运行配置”和“系统或进程环境变量”。
 
+## 11. 为什么网关内部调用 user 服务要使用 `@LoadBalanced WebClient.Builder`？
+
+网关需要访问 `http://hmtt-user/internal/users/{userId}/role`，其中 `hmtt-user` 是 Nacos 服务名，不是可由 DNS 直接解析的真实主机。Spring Cloud LoadBalancer 会在 `WebClient.Builder` 阶段加上服务实例选择能力，再由 Builder 构建 WebClient。
+
+项目曾错误地把 `@LoadBalanced` 标在已构建的 `WebClient` 上。单元测试 Mock 了角色客户端，未覆盖真实服务名解析；联调前检查后改为注入 `@LoadBalanced WebClient.Builder`。这个问题说明涉及服务发现的代码必须既测业务分支，也测真实基础设施边界。

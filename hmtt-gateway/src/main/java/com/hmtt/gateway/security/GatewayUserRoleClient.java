@@ -1,6 +1,7 @@
 package com.hmtt.gateway.security;
 
 import org.springframework.http.HttpStatusCode;
+import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -13,8 +14,8 @@ public class GatewayUserRoleClient {
 
     private final WebClient webClient;
 
-    public GatewayUserRoleClient(WebClient webClient) {
-        this.webClient = webClient;
+    public GatewayUserRoleClient(@LoadBalanced WebClient.Builder webClientBuilder) {
+        this.webClient = webClientBuilder.build();
     }
 
     /**

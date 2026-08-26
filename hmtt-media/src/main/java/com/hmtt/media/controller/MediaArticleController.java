@@ -6,15 +6,20 @@ import com.hmtt.media.controller.request.UpdateMediaArticleRequest;
 import com.hmtt.media.domain.dto.CreateMediaArticleCommand;
 import com.hmtt.media.domain.dto.UpdateMediaArticleCommand;
 import com.hmtt.media.domain.entity.MediaArticle;
+import com.hmtt.media.domain.vo.MediaArticleDetailVO;
+import com.hmtt.media.domain.vo.MediaArticlePageVO;
+import com.hmtt.media.exception.MediaArticleException;
 import com.hmtt.media.security.CurrentPrincipal;
 import com.hmtt.media.security.CurrentPrincipalResolver;
 import com.hmtt.media.service.MediaArticleService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -23,6 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/media/articles")
 public class MediaArticleController {
+
+    private static final long MAX_PAGE_SIZE = 100;
 
     private final MediaArticleService mediaArticleService;
     private final CurrentPrincipalResolver currentPrincipalResolver;
@@ -42,6 +49,30 @@ public class MediaArticleController {
         CurrentPrincipal principal = currentPrincipalResolver.resolve(servletRequest);
         MediaArticle article = mediaArticleService.createDraft(principal.userId(), toCreateCommand(request));
         return Result.success(article);
+    }
+
+    /**
+     * 分页查询当前登录作者自己的稿件，可选按审核状态筛选。
+     */
+    @GetMapping
+    public Result<MediaArticlePageVO> listMine(
+            @RequestParam(name = "page", defaultValue = "1") long page,
+            @RequestParam(name = "size", defaultValue = "20") long size,
+            @RequestParam(name = "status", required = false) String status,
+            HttpServletRequest servletRequest) {
+        validatePage(page, size);
+        CurrentPrincipal principal = currentPrincipalResolver.resolve(servletRequest);
+        return Result.success(mediaArticleService.listMine(principal.userId(), page, size, status));
+    }
+
+    /**
+     * 查询当前登录作者自己的稿件详情，包括审核驳回原因。
+     */
+    @GetMapping("/{articleId}")
+    public Result<MediaArticleDetailVO> getMineDetail(@PathVariable("articleId") Long articleId,
+                                                       HttpServletRequest servletRequest) {
+        CurrentPrincipal principal = currentPrincipalResolver.resolve(servletRequest);
+        return Result.success(mediaArticleService.getMineDetail(principal.userId(), articleId));
     }
 
     /**
@@ -81,5 +112,12 @@ public class MediaArticleController {
         command.setTitle(request.getTitle());
         command.setContent(request.getContent());
         return command;
+    }
+
+    /** 校验分页参数，避免无意义的大查询。 */
+    private void validatePage(long page, long size) {
+        if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new MediaArticleException("分页参数不正确");
+        }
     }
 }

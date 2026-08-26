@@ -1,0 +1,106 @@
+###
+# 作者投稿与审核发布联调。请求全部经 hmtt-gateway 转发。
+# 在 IntelliJ HTTP Client 中选择 dev 环境后，从上到下执行。
+# 本机账号、密码和公开文章 ID 仅放在 http-client.private.env.json，不能提交 Git。
+
+@baseUrl = {{baseUrl}}
+@authorPhone = {{devPhone}}
+@authorPassword = {{devPassword}}
+@auditorPhone = {{auditorPhone}}
+@auditorPassword = {{auditorPassword}}
+@articleTitle = 黑马头条端到端联调稿件
+
+### 作者登录：保存作者 Access Token
+# @name authorLogin
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "{{authorPhone}}",
+  "password": "{{authorPassword}}"
+}
+
+> {% 
+  client.test("作者登录成功", function() {
+    client.assert(response.status === 200, "作者登录应返回 200");
+    client.assert(response.body.data.accessToken, "作者登录应返回 Access Token");
+  });
+  client.global.set("authorAccessToken", response.body.data.accessToken);
+%}
+
+### 创建草稿：authorId 只能由网关从 Access Token 推导，不能放入 JSON
+# @name createDraft
+POST {{baseUrl}}/api/v1/media/articles
+Authorization: Bearer {{authorAccessToken}}
+Content-Type: application/json
+
+{
+  "channelId": 1,
+  "title": "{{articleTitle}}",
+  "content": "这是一篇用于验证作者投稿、审核发布和公开阅读链路的测试文章。"
+}
+
+> {% 
+  client.test("草稿创建成功", function() {
+    client.assert(response.status === 200, "创建草稿应返回 200");
+    client.assert(response.body.data.status === "DRAFT", "新稿件应处于 DRAFT 状态");
+  });
+  client.global.set("mediaArticleId", response.body.data.id);
+%}
+
+### 查询我的稿件列表：只会返回当前作者自己的稿件
+GET {{baseUrl}}/api/v1/media/articles?page=1&size=20&status=DRAFT
+Authorization: Bearer {{authorAccessToken}}
+
+> {% client.test("作者稿件列表读取成功", function() { client.assert(response.status === 200, "稿件列表应返回 200"); }); %}
+
+### 查询我的稿件详情：包含正文与审核原因
+GET {{baseUrl}}/api/v1/media/articles/{{mediaArticleId}}
+Authorization: Bearer {{authorAccessToken}}
+
+> {% client.test("作者稿件详情读取成功", function() { client.assert(response.status === 200, "稿件详情应返回 200"); }); %}
+
+### 作者提交审核
+# @name submitForReview
+POST {{baseUrl}}/api/v1/media/articles/{{mediaArticleId}}/submit
+Authorization: Bearer {{authorAccessToken}}
+
+> {% client.test("提交审核成功", function() { client.assert(response.status === 200, "提交审核应返回 200"); }); %}
+
+### 审核员登录：保存审核员 Access Token
+# @name auditorLogin
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "{{auditorPhone}}",
+  "password": "{{auditorPassword}}"
+}
+
+> {% 
+  client.test("审核员登录成功", function() {
+    client.assert(response.status === 200, "审核员登录应返回 200");
+    client.assert(response.body.data.accessToken, "审核员登录应返回 Access Token");
+  });
+  client.global.set("auditorAccessToken", response.body.data.accessToken);
+%}
+
+### 审核员通过：media 服务在事务中更新稿件、审核记录和 Outbox 事件
+# @name approveArticle
+POST {{baseUrl}}/api/v1/media/admin/articles/{{mediaArticleId}}/approve
+Authorization: Bearer {{auditorAccessToken}}
+
+> {% client.test("审核通过成功", function() { client.assert(response.status === 200, "审核通过应返回 200"); }); %}
+
+### 公开列表：异步消费 RabbitMQ 后，文章会出现在公开列表中
+GET {{baseUrl}}/api/v1/articles?page=1&size=20&channelId=1
+
+> {% 
+  client.test("公开列表包含已通过稿件", function() {
+    client.assert(response.status === 200, "公开列表应返回 200");
+    client.assert(response.body.data.records.some(record => record.title === "{{articleTitle}}"), "公开列表应包含刚审核通过的稿件");
+  });
+%}
+
+### 公开详情：先从上一条公开列表响应中复制公开文章 ID，再填入本机私密环境的 publicArticleId
+GET {{baseUrl}}/api/v1/articles/{{publicArticleId}}

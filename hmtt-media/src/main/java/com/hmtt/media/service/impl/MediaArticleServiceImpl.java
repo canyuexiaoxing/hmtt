@@ -1,7 +1,9 @@
 package com.hmtt.media.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.hmtt.media.audit.ContentAuditResult;
 import com.hmtt.media.audit.MediaContentAuditor;
 import com.hmtt.media.domain.MediaArticleStatus;
@@ -9,6 +11,9 @@ import com.hmtt.media.domain.dto.CreateMediaArticleCommand;
 import com.hmtt.media.domain.dto.UpdateMediaArticleCommand;
 import com.hmtt.media.domain.entity.MediaArticle;
 import com.hmtt.media.domain.entity.MediaAuditRecord;
+import com.hmtt.media.domain.vo.MediaArticleDetailVO;
+import com.hmtt.media.domain.vo.MediaArticlePageVO;
+import com.hmtt.media.domain.vo.MediaArticleSummaryVO;
 import com.hmtt.media.exception.MediaArticleException;
 import com.hmtt.media.mapper.MediaArticleMapper;
 import com.hmtt.media.mapper.MediaAuditRecordMapper;
@@ -18,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.EnumSet;
+import java.util.List;
 
 /**
  * 自媒体稿件服务实现。
@@ -130,6 +136,50 @@ public class MediaArticleServiceImpl implements MediaArticleService {
     }
 
     /**
+     * 仅按当前作者 ID 查询其未删除稿件，防止通过列表接口越权读取他人投稿。
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public MediaArticlePageVO listMine(Long authorId, long page, long size, String status) {
+        LambdaQueryWrapper<MediaArticle> query = new LambdaQueryWrapper<MediaArticle>()
+                .eq(MediaArticle::getAuthorId, authorId)
+                .eq(MediaArticle::getDeleted, 0)
+                .orderByDesc(MediaArticle::getCreatedTime)
+                .orderByDesc(MediaArticle::getId);
+        if (status != null) {
+            query.eq(MediaArticle::getStatus, parseStatus(status).name());
+        }
+
+        Page<MediaArticle> result = mediaArticleMapper.selectPage(new Page<>(page, size), query);
+        List<MediaArticleSummaryVO> records = result.getRecords().stream()
+                .map(this::toSummary)
+                .toList();
+        return new MediaArticlePageVO(result.getCurrent(), result.getSize(), result.getTotal(), records);
+    }
+
+    /**
+     * 返回当前作者的一篇完整稿件，并复用归属校验避免越权读取。
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public MediaArticleDetailVO getMineDetail(Long authorId, Long articleId) {
+        MediaArticle article = findOwnedArticle(authorId, articleId);
+        return new MediaArticleDetailVO(
+                article.getId(),
+                article.getChannelId(),
+                article.getTitle(),
+                article.getContent(),
+                article.getStatus(),
+                article.getSubmitTime(),
+                article.getAuditTime(),
+                article.getAuditReason(),
+                article.getVersion(),
+                article.getCreatedTime(),
+                article.getUpdatedTime()
+        );
+    }
+
+    /**
      * 查询未删除稿件并确认其归属当前作者。
      */
     private MediaArticle findOwnedArticle(Long authorId, Long articleId) {
@@ -145,11 +195,30 @@ public class MediaArticleServiceImpl implements MediaArticleService {
 
     /** 将数据库状态文本转换为受限的状态枚举。 */
     private MediaArticleStatus parseStatus(MediaArticle article) {
+        return parseStatus(article.getStatus());
+    }
+
+    /** 将客户端筛选条件或数据库文本转换为受限的状态枚举。 */
+    private MediaArticleStatus parseStatus(String status) {
         try {
-            return MediaArticleStatus.valueOf(article.getStatus());
+            return MediaArticleStatus.valueOf(status);
         } catch (IllegalArgumentException | NullPointerException exception) {
             throw new MediaArticleException("稿件状态异常");
         }
+    }
+
+    /** 将实体转换为列表展示所需的字段，避免返回大正文。 */
+    private MediaArticleSummaryVO toSummary(MediaArticle article) {
+        return new MediaArticleSummaryVO(
+                article.getId(),
+                article.getChannelId(),
+                article.getTitle(),
+                article.getStatus(),
+                article.getAuditReason(),
+                article.getSubmitTime(),
+                article.getAuditTime(),
+                article.getUpdatedTime()
+        );
     }
 
     /**

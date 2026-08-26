@@ -1,0 +1,398 @@
+# 黑马头条 API 接口文档
+
+## 1. 使用约定
+
+### 1.1 基础地址
+
+本地开发环境统一通过网关访问：
+
+```text
+http://localhost:51800
+```
+
+不要直接从浏览器、Apifox 或前端访问 user、media、article 服务自身端口。网关负责路由、JWT 验证、Redis 会话验证和当前用户角色查询。
+
+### 1.2 统一响应结构
+
+所有业务接口使用以下 JSON 结构：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": {}
+}
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `code` | number | `0` 表示成功；非 `0` 表示业务或认证错误。 |
+| `message` | string | 可展示给调用方的结果说明。 |
+| `data` | object/null | 成功时的业务数据；无返回体或失败时可以为 `null`。 |
+
+### 1.3 身份认证
+
+除登录、刷新和公开文章读取外，其余接口均要求请求头：
+
+```http
+Authorization: Bearer <Access Token>
+```
+
+`Bearer` 后直接接 Access Token 原文，不加 JSON 字段名或双引号。Access Token 有效期为 30 分钟。
+
+客户端不得传递 `authorId`、`auditorId`、`role`、`X-User-Id`、`X-User-Role` 等身份字段。网关在验证通过后，才向下游服务写入可信内部身份头。
+
+### 1.4 Refresh Cookie
+
+登录与刷新成功后，响应头会设置 `hmtt_refresh_token`：
+
+```http
+Set-Cookie: hmtt_refresh_token=<opaque token>; HttpOnly; Path=/api/v1/auth
+```
+
+Refresh Token 不出现在 JSON 响应中。浏览器调用刷新接口时会自动携带该 Cookie；Apifox 或其他客户端需要保存并发送 Cookie。
+
+## 2. 认证服务
+
+### 2.1 手机号密码登录
+
+```http
+POST /api/v1/auth/login
+Content-Type: application/json
+```
+
+请求体：
+
+```json
+{
+  "phone": "13900002001",
+  "password": "你的密码"
+}
+```
+
+| 字段 | 类型 | 必填 | 规则 |
+| --- | --- | --- | --- |
+| `phone` | string | 是 | 中国大陆手机号格式：`^1[3-9]\\d{9}$`。 |
+| `password` | string | 是 | 长度为 8 到 64 个字符。 |
+
+成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "accessToken": "<JWT>",
+    "expiresIn": 1800,
+    "user": {
+      "id": 2000000000000000001,
+      "phone": "13900002001",
+      "nickname": "本地联调用户",
+      "avatarUrl": null
+    }
+  }
+}
+```
+
+失败情况：参数不合法返回 HTTP `400`；手机号不存在、密码不匹配、账号被删除等认证失败统一返回 HTTP `401`，避免泄露账号是否存在。
+
+### 2.2 刷新 Access Token
+
+```http
+POST /api/v1/auth/refresh
+Cookie: hmtt_refresh_token=<登录时收到的 Cookie>
+```
+
+无需请求体，也不需要 Access Token。服务端校验 Redis 会话后轮换 Refresh Token，并写入新的 Cookie。
+
+成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "accessToken": "<新的 JWT>",
+    "expiresIn": 1800
+  }
+}
+```
+
+无 Cookie、Cookie 非法、Redis 会话不存在或账号不可用时返回 HTTP `401`，并清理本次响应中的 Refresh Cookie。
+
+### 2.3 退出当前设备登录
+
+```http
+POST /api/v1/auth/logout
+Authorization: Bearer <Access Token>
+```
+
+无需请求体。服务端删除 Redis 中该会话，并通过 `Set-Cookie` 清除 Refresh Cookie。
+
+成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": null
+}
+```
+
+Access Token 无效、过期或对应 Redis 会话不存在时，网关返回 HTTP `401`。
+
+## 3. 作者稿件服务
+
+所有本节接口均需要有效 Access Token，角色可为 `USER` 或 `AUDITOR`。稿件只能由其作者本人修改或提交。
+
+### 3.1 创建草稿
+
+```http
+POST /api/v1/media/articles
+Authorization: Bearer <Access Token>
+Content-Type: application/json
+```
+
+请求体：
+
+```json
+{
+  "channelId": 1,
+  "title": "文章标题",
+  "content": "文章正文"
+}
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `channelId` | number | 所属频道 ID。 |
+| `title` | string | 稿件标题。 |
+| `content` | string | 稿件正文。 |
+
+成功响应的 `data` 为稿件对象，初始 `status` 为 `DRAFT`：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "id": 2091937157851045890,
+    "authorId": 2000000000000000001,
+    "channelId": 1,
+    "title": "文章标题",
+    "content": "文章正文",
+    "status": "DRAFT",
+    "submitTime": null,
+    "auditTime": null,
+    "auditReason": null,
+    "version": 0,
+    "createdTime": null,
+    "updatedTime": null,
+    "deleted": 0
+  }
+}
+```
+
+### 3.2 查询我的稿件列表
+
+```http
+GET /api/v1/media/articles?page=1&size=20&status=REJECTED
+Authorization: Bearer <Access Token>
+```
+
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `page` | number | 否 | `1` | 页码，从 1 开始。 |
+| `size` | number | 否 | `20` | 每页数量，范围为 1 到 100。 |
+| `status` | string | 否 | - | 按 `DRAFT`、`PENDING`、`REJECTED`、`APPROVED` 筛选。 |
+
+成功响应的 `records` 不返回大正文，包含 `id`、`channelId`、`title`、`status`、`auditReason`、`submitTime`、`auditTime` 和 `updatedTime`。接口固定使用当前 Access Token 对应的作者 ID 查询，不能读取其他作者稿件。
+
+### 3.3 查询我的稿件详情
+
+```http
+GET /api/v1/media/articles/{articleId}
+Authorization: Bearer <Access Token>
+```
+
+路径参数 `articleId` 是作者侧稿件 ID，即 `media_article.id`。成功响应的 `data` 返回标题、完整正文、当前状态、提交/审核时间、`auditReason` 和乐观锁版本号。
+
+稿件不存在、已删除或不归属当前用户时返回 HTTP `400`，不会因为调用人拥有审核员角色而跳过作者归属校验。
+
+### 3.4 修改草稿或驳回稿件
+
+```http
+PUT /api/v1/media/articles/{articleId}
+Authorization: Bearer <Access Token>
+Content-Type: application/json
+```
+
+路径参数：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `articleId` | number | 作者侧稿件 ID，即 `media_article.id`。 |
+
+请求体字段与创建草稿相同：`channelId`、`title`、`content`。
+
+成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": null
+}
+```
+
+仅 `DRAFT` 或 `REJECTED` 状态且归属当前作者的稿件允许修改；`PENDING`、`APPROVED` 稿件或他人稿件会返回业务失败。
+
+### 3.5 提交审核
+
+```http
+POST /api/v1/media/articles/{articleId}/submit
+Authorization: Bearer <Access Token>
+```
+
+无请求体。只允许当前作者提交可编辑稿件。提交前会检查标题、正文以及启用的敏感词、联系方式等规则；通过后稿件进入 `PENDING`。
+
+成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": null
+}
+```
+
+## 4. 审核服务
+
+本节接口仅限 `AUDITOR` 角色。普通用户调用会被拒绝。
+
+### 4.1 审核通过
+
+```http
+POST /api/v1/media/admin/articles/{articleId}/approve
+Authorization: Bearer <审核员 Access Token>
+```
+
+无请求体。仅允许审核 `PENDING` 稿件。
+
+成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": null
+}
+```
+
+通过后 media 服务在本地事务内将稿件更新为 `APPROVED`，写入审核记录和 Outbox 事件。后续由 RabbitMQ 异步创建公开文章，因此当前接口不直接返回公开文章 ID。
+
+### 4.2 审核驳回
+
+```http
+POST /api/v1/media/admin/articles/{articleId}/reject
+Authorization: Bearer <审核员 Access Token>
+Content-Type: application/json
+```
+
+请求体：
+
+```json
+{
+  "reason": "内容需要补充来源说明"
+}
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `reason` | string | 驳回原因。 |
+
+成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": null
+}
+```
+
+驳回后稿件变为 `REJECTED`，作者可以修改后重新提交。
+
+## 5. 公开文章服务
+
+本节接口允许匿名访问，不需要 Access Token。公开文章由 article 服务消费发布事件后独立创建，因此 `article_info.id` 与作者稿件 ID 可能不同。
+
+### 5.1 分页查询公开文章
+
+```http
+GET /api/v1/articles?page=1&size=20&channelId=1
+```
+
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `page` | number | 否 | `1` | 页码，从 1 开始。 |
+| `size` | number | 否 | `20` | 每页数量，范围为 1 到 100。 |
+| `channelId` | number | 否 | - | 按频道筛选。 |
+
+成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "page": 1,
+    "size": 20,
+    "total": 1,
+    "records": [
+      {
+        "id": 2091937964965122050,
+        "channelId": 1,
+        "title": "文章标题",
+        "summary": "文章正文摘要",
+        "publishTime": "2026-08-25T01:17:30.671"
+      }
+    ]
+  }
+}
+```
+
+分页参数不合法时返回 HTTP `400`。
+
+### 5.2 查询公开文章详情
+
+```http
+GET /api/v1/articles/{id}
+```
+
+路径参数 `id` 是公开文章 ID，即 `article_info.id`，不是作者稿件 `media_article.id`。
+
+成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "id": 2091937964965122050,
+    "authorId": 2000000000000000001,
+    "channelId": 1,
+    "title": "文章标题",
+    "content": "文章正文",
+    "publishTime": "2026-08-25T01:17:30.671"
+  }
+}
+```
+
+文章不存在或不是 `PUBLISHED` 状态时返回 HTTP `404`。
+
+## 6. 当前状态说明
+
+本文只描述当前已实现且已联调的接口。注册、短信验证码、找回密码、删除稿件、频道管理、审核任务分配和前端页面尚未实现，不能作为现有 API 使用。
+
+对应可执行请求参考：[auth.http](../../http/auth.http) 和 [media-publication.http](../../http/media-publication.http)。

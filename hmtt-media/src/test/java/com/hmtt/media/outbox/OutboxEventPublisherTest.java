@@ -5,10 +5,14 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.hmtt.media.domain.OutboxEventStatus;
 import com.hmtt.media.domain.entity.MediaOutboxEvent;
 import com.hmtt.media.mapper.MediaOutboxEventMapper;
+import org.springframework.amqp.core.BindingBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 
@@ -50,18 +54,27 @@ class OutboxEventPublisherTest {
     @Autowired
     private RabbitTemplate rabbitTemplate;
 
+    @Autowired
+    private RabbitAdmin rabbitAdmin;
+
+    @Autowired
+    private TopicExchange articleEventExchange;
+
     private final List<Long> testEventIds = new ArrayList<>();
+    private final List<String> testQueueNames = new ArrayList<>();
 
     @AfterEach
     void cleanUp() {
         if (!testEventIds.isEmpty()) {
             mediaOutboxEventMapper.deleteByIds(testEventIds);
         }
+        testQueueNames.forEach(rabbitAdmin::deleteQueue);
     }
 
     @Test
     void shouldPublishPendingEventAfterRabbitMqConfirms() {
         MediaOutboxEvent event = persistPendingEvent();
+        String testQueueName = declareTestQueue();
 
         int publishedCount = outboxEventPublisher.publishDueEvents();
 
@@ -69,8 +82,22 @@ class OutboxEventPublisherTest {
         assertThat(publishedCount).isEqualTo(1);
         assertThat(publishedEvent.getStatus()).isEqualTo(OutboxEventStatus.PUBLISHED.name());
         assertThat(publishedEvent.getPublishedTime()).isNotNull();
-        Message message = rabbitTemplate.receive(OutboxMessagingConfiguration.ARTICLE_PUBLISHED_QUEUE, 2000);
+        Message message = rabbitTemplate.receive(testQueueName, 2000);
         assertThat(message).isNotNull();
+    }
+
+    /**
+     * 使用测试专用自动删除队列验收消息，避免运行中的 article 服务抢走业务队列消息。
+     */
+    private String declareTestQueue() {
+        String queueName = "hmtt.test.outbox." + IdWorker.getId();
+        Queue queue = new Queue(queueName, false, false, true);
+        rabbitAdmin.declareQueue(queue);
+        rabbitAdmin.declareBinding(BindingBuilder.bind(queue)
+                .to(articleEventExchange)
+                .with(OutboxMessagingConfiguration.ARTICLE_PUBLISHED_ROUTING_KEY));
+        testQueueNames.add(queueName);
+        return queueName;
     }
 
     /** 创建一条符合当前投递条件的测试事件。 */
