@@ -96,7 +96,55 @@ Content-Type: application/json
 
 失败情况：参数不合法返回 HTTP `400`；手机号不存在、密码不匹配、账号被删除等认证失败统一返回 HTTP `401`，避免泄露账号是否存在。
 
-### 2.2 刷新 Access Token
+### 2.2 发送注册短信验证码
+
+```http
+POST /api/v1/auth/registration-codes
+Content-Type: application/json
+```
+
+请求体：
+
+```json
+{
+  "phone": "13900003001"
+}
+```
+
+当前本地开发环境使用日志模拟短信发送，验证码只会输出到 `hmtt-user` 服务日志，不会出现在 HTTP 响应中。验证码有效期为 5 分钟，同一手机号 60 秒内只能发送一次。
+
+发送过于频繁时返回 HTTP `429`；手机号格式不合法时返回 HTTP `400`。
+
+### 2.3 手机号验证码注册
+
+```http
+POST /api/v1/auth/register
+Content-Type: application/json
+```
+
+请求体：
+
+```json
+{
+  "phone": "13900003001",
+  "code": "123456",
+  "password": "hmtt123456"
+}
+```
+
+成功响应：
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": null
+}
+```
+
+注册成功后会创建默认 `USER` 角色账号，密码以 BCrypt 摘要保存；接口不会自动签发登录凭证，客户端需再调用登录接口。验证码无效或过期返回 HTTP `400`，手机号已注册返回 HTTP `409`。
+
+### 2.4 刷新 Access Token
 
 ```http
 POST /api/v1/auth/refresh
@@ -120,7 +168,7 @@ Cookie: hmtt_refresh_token=<登录时收到的 Cookie>
 
 无 Cookie、Cookie 非法、Redis 会话不存在或账号不可用时返回 HTTP `401`，并清理本次响应中的 Refresh Cookie。
 
-### 2.3 退出当前设备登录
+### 2.5 退出当前设备登录
 
 ```http
 POST /api/v1/auth/logout
@@ -393,6 +441,6 @@ GET /api/v1/articles/{id}
 
 ## 6. 当前状态说明
 
-本文只描述当前已实现且已联调的接口。注册、短信验证码、找回密码、删除稿件、频道管理、审核任务分配和前端页面尚未实现，不能作为现有 API 使用。
+本文只描述当前已实现的接口。找回密码、删除稿件、频道管理、审核任务分配和前端页面尚未实现，不能作为现有 API 使用。
 
 对应可执行请求参考：[auth.http](../../http/auth.http) 和 [media-publication.http](../../http/media-publication.http)。

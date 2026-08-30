@@ -3,11 +3,16 @@ package com.hmtt.user.controller;
 import com.hmtt.common.web.Result;
 import com.hmtt.user.config.AuthTokenProperties;
 import com.hmtt.user.controller.request.PasswordLoginRequest;
+import com.hmtt.user.controller.request.RegistrationCodeRequest;
+import com.hmtt.user.controller.request.RegistrationRequest;
 import com.hmtt.user.domain.dto.PasswordLoginCommand;
+import com.hmtt.user.domain.dto.RegistrationCommand;
 import com.hmtt.user.domain.vo.AccessTokenVO;
 import com.hmtt.user.domain.vo.LoginResultVO;
 import com.hmtt.user.exception.AuthException;
 import com.hmtt.user.service.AuthService;
+import com.hmtt.user.service.SmsVerificationService;
+import com.hmtt.user.service.UserRegistrationService;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,9 +38,17 @@ public class AuthController {
 
     private final AuthTokenProperties authTokenProperties;
 
-    public AuthController(AuthService authService, AuthTokenProperties authTokenProperties) {
+    private final SmsVerificationService smsVerificationService;
+
+    private final UserRegistrationService userRegistrationService;
+
+    public AuthController(AuthService authService, AuthTokenProperties authTokenProperties,
+                          SmsVerificationService smsVerificationService,
+                          UserRegistrationService userRegistrationService) {
         this.authService = authService;
         this.authTokenProperties = authTokenProperties;
+        this.smsVerificationService = smsVerificationService;
+        this.userRegistrationService = userRegistrationService;
     }
 
     /**
@@ -51,6 +64,26 @@ public class AuthController {
         LoginResultVO result = authService.passwordLogin(command);
         writeRefreshCookie(response, result.getRefreshToken());
         return Result.success(result);
+    }
+
+    /**
+     * 发送注册短信验证码；验证码本身不会返回给调用方。
+     */
+    @PostMapping("/registration-codes")
+    public Result<Void> sendRegistrationCode(@Valid @RequestBody RegistrationCodeRequest request) {
+        smsVerificationService.sendRegistrationCode(request.getPhone());
+        return Result.success(null);
+    }
+
+    /**
+     * 根据已验证的短信验证码创建普通用户账号；注册成功后仍需使用密码登录。
+     */
+    @PostMapping("/register")
+    public Result<Void> register(@Valid @RequestBody RegistrationRequest request) {
+        userRegistrationService.register(new RegistrationCommand(
+                request.getPhone(), request.getCode(), request.getPassword()
+        ));
+        return Result.success(null);
     }
 
     /**

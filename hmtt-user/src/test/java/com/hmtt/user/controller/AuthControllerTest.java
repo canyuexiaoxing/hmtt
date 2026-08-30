@@ -4,7 +4,11 @@ import com.hmtt.user.domain.vo.AccessTokenVO;
 import com.hmtt.user.domain.vo.LoginResultVO;
 import com.hmtt.user.domain.vo.LoginUserVO;
 import com.hmtt.user.exception.AuthException;
+import com.hmtt.user.exception.RegistrationException;
+import com.hmtt.user.exception.SmsCodeRateLimitException;
 import com.hmtt.user.service.AuthService;
+import com.hmtt.user.service.SmsVerificationService;
+import com.hmtt.user.service.UserRegistrationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -40,6 +44,12 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private SmsVerificationService smsVerificationService;
+
+    @MockitoBean
+    private UserRegistrationService userRegistrationService;
 
     @DynamicPropertySource
     static void configureAuthenticationKey(DynamicPropertyRegistry registry) {
@@ -81,6 +91,82 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.data.user.nickname").value("测试用户"))
                 .andExpect(header().string("Set-Cookie", containsString("hmtt_refresh_token=current-refresh-token")))
                 .andExpect(header().string("Set-Cookie", containsString("HttpOnly")));
+    }
+
+    @Test
+    void shouldAcceptRegistrationCodeRequestForValidPhone() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/registration-codes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "phone": "13900003001"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("success"));
+
+        verify(smsVerificationService).sendRegistrationCode("13900003001");
+    }
+
+    @Test
+    void shouldRegisterUserWhenRequestIsValid() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "phone": "13900003001",
+                                  "code": "123456",
+                                  "password": "hmtt123456"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("success"));
+
+        verify(userRegistrationService).register(org.mockito.ArgumentMatchers.argThat(command ->
+                command.getPhone().equals("13900003001")
+                        && command.getCode().equals("123456")
+                        && command.getPassword().equals("hmtt123456")
+        ));
+    }
+
+    @Test
+    void shouldReturnTooManyRequestsWhenSendingCodeTooFrequently() throws Exception {
+        doThrow(new SmsCodeRateLimitException("验证码发送过于频繁，请稍后再试"))
+                .when(smsVerificationService)
+                .sendRegistrationCode("13900003001");
+
+        mockMvc.perform(post("/api/v1/auth/registration-codes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "phone": "13900003001"
+                                }
+                                """))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(429))
+                .andExpect(jsonPath("$.message").value("验证码发送过于频繁，请稍后再试"));
+    }
+
+    @Test
+    void shouldReturnConflictWhenPhoneHasAlreadyBeenRegistered() throws Exception {
+        doThrow(new RegistrationException("手机号已注册"))
+                .when(userRegistrationService)
+                .register(any());
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "phone": "13900003001",
+                                  "code": "123456",
+                                  "password": "hmtt123456"
+                                }
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(409))
+                .andExpect(jsonPath("$.message").value("手机号已注册"));
     }
 
     @Test
