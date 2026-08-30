@@ -35,6 +35,36 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 处理验证码发送频率限制。
+     */
+    @ExceptionHandler(SmsCodeRateLimitException.class)
+    public ResponseEntity<Result<Void>> handleSmsCodeRateLimitException(SmsCodeRateLimitException exception) {
+        return ResponseEntity
+                .status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(Result.failure(HttpStatus.TOO_MANY_REQUESTS.value(), exception.getMessage()));
+    }
+
+    /**
+     * 处理验证码无效、过期等客户端可以修正的失败。
+     */
+    @ExceptionHandler(SmsVerificationException.class)
+    public ResponseEntity<Result<Void>> handleSmsVerificationException(SmsVerificationException exception) {
+        return ResponseEntity
+                .badRequest()
+                .body(Result.failure(HttpStatus.BAD_REQUEST.value(), exception.getMessage()));
+    }
+
+    /**
+     * 处理手机号已注册等注册冲突。
+     */
+    @ExceptionHandler(RegistrationException.class)
+    public ResponseEntity<Result<Void>> handleRegistrationException(RegistrationException exception) {
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(Result.failure(HttpStatus.CONFLICT.value(), exception.getMessage()));
+    }
+
+    /**
      * 处理内部角色查询中不可用的用户。
      *
      * @param exception 用户不可用异常

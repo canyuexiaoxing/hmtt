@@ -7,6 +7,25 @@
 @phone = {{devPhone}}
 @password = {{devPassword}}
 
+### 发送注册验证码：本地开发时去 hmtt-user 服务日志读取验证码
+# @name sendRegistrationCode
+POST {{baseUrl}}/api/v1/auth/registration-codes
+Content-Type: application/json
+
+{
+  "phone": "13900003001"
+}
+
+### 注册：将 code 替换成上一请求在服务日志中输出的六位验证码
+POST {{baseUrl}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "phone": "13900003001",
+  "code": "000000",
+  "password": "hmtt123456"
+}
+
 ### 登录：保存 Access Token 与 Refresh Cookie，且响应 JSON 中不应出现 Refresh Token
 # @name login
 POST {{baseUrl}}/api/v1/auth/login

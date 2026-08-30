@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
  * 注册用户认证所需的 Token 安全组件。
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(AuthTokenProperties.class)
+@EnableConfigurationProperties({AuthTokenProperties.class, SmsVerificationProperties.class})
 public class AuthSecurityConfiguration {
 
     @Bean
