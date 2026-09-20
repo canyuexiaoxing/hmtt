@@ -2,7 +2,7 @@
 
 ## 1. 用户模块当前完成了哪些认证能力？
 
-当前完成手机号密码登录、刷新 Access Token 和退出登录。入口在 `AuthController`，业务编排在 `AuthServiceImpl`，账号数据来自 `user_account` 表，表结构由 Flyway 的 `V1__create_user_account.sql` 管理。
+当前完成手机号密码登录、短信验证码登录、手机号验证码注册、刷新 Access Token 和退出登录。入口在 `AuthController`，业务编排在 `AuthServiceImpl`，账号数据来自 `user_account` 表，表结构由 Flyway 的 `V1__create_user_account.sql` 管理。
 
 登录成功后返回短期 Access Token 和公开用户信息，Refresh Token 不直接放在响应 JSON，而是写入浏览器 Cookie。
 
@@ -81,4 +81,10 @@ Lua 条件更新还避免两个并发刷新请求都成功，导致同一会话�
 ## 15. 注册为什么不自动登录？
 
 当前注册接口只负责创建账号，成功后由客户端显式调用登录接口取得 Access Token 和 Refresh Cookie。这样注册与会话签发职责更清楚，也便于后续插入风控、协议确认或人工审核等注册后置流程；如果产品要求一键登录，可以在后续单独设计该流程。
+
+## 16. 短信验证码登录为什么不复用注册接口和 Redis Key？
+
+注册验证码用于“创建账号”，登录验证码用于“验证已有账号身份”。两者分别使用 `/registration-codes`、`/login-codes` 接口，以及 `register`、`login` 前缀的 Redis Key，避免注册验证码被拿去登录，或登录验证码被拿去创建账号。
+
+短信登录成功后不另写 Token 逻辑，而是复用 `AuthServiceImpl` 的会话创建与 Token 签发流程，保证密码登录和短信登录的 Access Token、Refresh Cookie、Redis 会话结构完全一致。
 

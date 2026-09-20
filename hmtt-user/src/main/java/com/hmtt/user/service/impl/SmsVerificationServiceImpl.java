@@ -13,13 +13,15 @@ import java.security.SecureRandom;
 import java.util.List;
 
 /**
- * 使用 Redis 管理注册短信验证码和发送冷却时间。
+ * 使用 Redis 管理不同认证用途的短信验证码和发送冷却时间。
  */
 @Service
 public class SmsVerificationServiceImpl implements SmsVerificationService {
 
     private static final String REGISTER_CODE_KEY_PREFIX = "hmtt:auth:sms:register:code:";
     private static final String REGISTER_COOLDOWN_KEY_PREFIX = "hmtt:auth:sms:register:cooldown:";
+    private static final String LOGIN_CODE_KEY_PREFIX = "hmtt:auth:sms:login:code:";
+    private static final String LOGIN_COOLDOWN_KEY_PREFIX = "hmtt:auth:sms:login:cooldown:";
     private static final DefaultRedisScript<Long> VERIFY_AND_DELETE_CODE_SCRIPT = new DefaultRedisScript<>(
             "local code = redis.call('GET', KEYS[1])\n"
                     + "if code == ARGV[1] then\n"
@@ -51,7 +53,35 @@ public class SmsVerificationServiceImpl implements SmsVerificationService {
      */
     @Override
     public void sendRegistrationCode(String phone) {
-        String cooldownKey = REGISTER_COOLDOWN_KEY_PREFIX + phone;
+        sendCode(phone, REGISTER_CODE_KEY_PREFIX, REGISTER_COOLDOWN_KEY_PREFIX);
+    }
+
+    /**
+     * 生成六位登录验证码，使用独立 Redis 键避免与注册验证码混用。
+     */
+    @Override
+    public void sendLoginCode(String phone) {
+        sendCode(phone, LOGIN_CODE_KEY_PREFIX, LOGIN_COOLDOWN_KEY_PREFIX);
+    }
+
+    /**
+     * 通过 Redis Lua 脚本原子地完成验证码比对与删除，避免并发注册重复消费同一验证码。
+     */
+    @Override
+    public void verifyAndConsumeRegistrationCode(String phone, String code) {
+        verifyAndConsumeCode(REGISTER_CODE_KEY_PREFIX + phone, code);
+    }
+
+    /**
+     * 通过 Redis Lua 脚本原子地完成验证码比对与删除，避免并发登录重复消费同一验证码。
+     */
+    @Override
+    public void verifyAndConsumeLoginCode(String phone, String code) {
+        verifyAndConsumeCode(LOGIN_CODE_KEY_PREFIX + phone, code);
+    }
+
+    private void sendCode(String phone, String codeKeyPrefix, String cooldownKeyPrefix) {
+        String cooldownKey = cooldownKeyPrefix + phone;
         Boolean accepted = stringRedisTemplate.opsForValue()
                 .setIfAbsent(cooldownKey, "1", properties.getSendCooldown());
         if (!Boolean.TRUE.equals(accepted)) {
@@ -59,7 +89,7 @@ public class SmsVerificationServiceImpl implements SmsVerificationService {
         }
 
         String code = generateCode();
-        String codeKey = REGISTER_CODE_KEY_PREFIX + phone;
+        String codeKey = codeKeyPrefix + phone;
         try {
             stringRedisTemplate.opsForValue().set(codeKey, code, properties.getCodeTtl());
             smsSender.sendVerificationCode(phone, code);
@@ -69,14 +99,10 @@ public class SmsVerificationServiceImpl implements SmsVerificationService {
         }
     }
 
-    /**
-     * 通过 Redis Lua 脚本原子地完成验证码比对与删除，避免并发注册重复消费同一验证码。
-     */
-    @Override
-    public void verifyAndConsumeRegistrationCode(String phone, String code) {
+    private void verifyAndConsumeCode(String codeKey, String code) {
         Long matched = stringRedisTemplate.execute(
                 VERIFY_AND_DELETE_CODE_SCRIPT,
-                List.of(REGISTER_CODE_KEY_PREFIX + phone),
+                List.of(codeKey),
                 code
         );
         if (!Long.valueOf(1L).equals(matched)) {
