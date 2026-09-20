@@ -35,6 +35,8 @@ class SmsVerificationServiceTest {
     private static final String PHONE = "13900003001";
     private static final String CODE_KEY = "hmtt:auth:sms:register:code:" + PHONE;
     private static final String COOLDOWN_KEY = "hmtt:auth:sms:register:cooldown:" + PHONE;
+    private static final String LOGIN_CODE_KEY = "hmtt:auth:sms:login:code:" + PHONE;
+    private static final String LOGIN_COOLDOWN_KEY = "hmtt:auth:sms:login:cooldown:" + PHONE;
 
     @Mock
     private StringRedisTemplate stringRedisTemplate;
@@ -98,5 +100,27 @@ class SmsVerificationServiceTest {
         assertThatThrownBy(() -> smsVerificationService.verifyAndConsumeRegistrationCode(PHONE, "123456"))
                 .isInstanceOf(SmsVerificationException.class)
                 .hasMessage("验证码无效或已过期");
+    }
+
+    @Test
+    void shouldStoreLoginCodeInDedicatedRedisKey() {
+        when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.setIfAbsent(LOGIN_COOLDOWN_KEY, "1", Duration.ofMinutes(1))).thenReturn(true);
+
+        smsVerificationService.sendLoginCode(PHONE);
+
+        ArgumentCaptor<String> codeCaptor = ArgumentCaptor.forClass(String.class);
+        verify(valueOperations).set(eq(LOGIN_CODE_KEY), codeCaptor.capture(), eq(Duration.ofMinutes(5)));
+        verify(smsSender).sendVerificationCode(PHONE, codeCaptor.getValue());
+        assertThat(codeCaptor.getValue()).matches("\\d{6}");
+    }
+
+    @Test
+    void shouldConsumeLoginCodeWhenItMatches() {
+        when(stringRedisTemplate.execute(org.mockito.ArgumentMatchers.<DefaultRedisScript<Long>>any(),
+                eq(List.of(LOGIN_CODE_KEY)), eq("123456")))
+                .thenReturn(1L);
+
+        smsVerificationService.verifyAndConsumeLoginCode(PHONE, "123456");
     }
 }

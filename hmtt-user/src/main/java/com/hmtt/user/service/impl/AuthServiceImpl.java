@@ -2,6 +2,7 @@ package com.hmtt.user.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.hmtt.user.domain.dto.PasswordLoginCommand;
+import com.hmtt.user.domain.dto.SmsLoginCommand;
 import com.hmtt.user.domain.entity.UserAccount;
 import com.hmtt.user.domain.vo.AccessTokenVO;
 import com.hmtt.user.domain.vo.LoginResultVO;
@@ -16,6 +17,7 @@ import com.hmtt.user.security.PasswordService;
 import com.hmtt.user.security.RefreshTokenParts;
 import com.hmtt.user.security.RefreshTokenService;
 import com.hmtt.user.service.AuthService;
+import com.hmtt.user.service.SmsVerificationService;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -31,6 +33,7 @@ import java.util.UUID;
 public class AuthServiceImpl implements AuthService {
 
     private static final String BAD_CREDENTIALS = "账号或密码错误";
+    private static final String BAD_SMS_CREDENTIALS = "账号或验证码错误";
     private static final String ACCOUNT_DISABLED = "账号已禁用";
     private static final String INVALID_SESSION = "登录已失效，请重新登录";
 
@@ -44,14 +47,18 @@ public class AuthServiceImpl implements AuthService {
 
     private final LoginSessionRepository loginSessionRepository;
 
+    private final SmsVerificationService smsVerificationService;
+
     public AuthServiceImpl(UserAccountMapper userAccountMapper, PasswordService passwordService,
                            JwtTokenService jwtTokenService, RefreshTokenService refreshTokenService,
-                           LoginSessionRepository loginSessionRepository) {
+                           LoginSessionRepository loginSessionRepository,
+                           SmsVerificationService smsVerificationService) {
         this.userAccountMapper = userAccountMapper;
         this.passwordService = passwordService;
         this.jwtTokenService = jwtTokenService;
         this.refreshTokenService = refreshTokenService;
         this.loginSessionRepository = loginSessionRepository;
+        this.smsVerificationService = smsVerificationService;
     }
 
     /**
@@ -65,6 +72,28 @@ public class AuthServiceImpl implements AuthService {
         UserAccount user = findUserByPhone(command.getPhone());
         validatePasswordLogin(user, command.getPassword());
 
+        return createLoginResult(user);
+    }
+
+    /**
+     * 完成短信验证码登录，先原子消费验证码，再校验账号状态并签发登录凭证。
+     *
+     * @param command 手机号和短信验证码
+     * @return 包含 Access Token、仅供写入 Cookie 的 Refresh Token，以及用户公开信息的登录结果
+     */
+    @Override
+    public LoginResultVO smsLogin(SmsLoginCommand command) {
+        smsVerificationService.verifyAndConsumeLoginCode(command.getPhone(), command.getCode());
+        UserAccount user = findUserByPhone(command.getPhone());
+        validateAvailableUser(user, BAD_SMS_CREDENTIALS);
+
+        return createLoginResult(user);
+    }
+
+    /**
+     * 为已认证用户创建当前设备会话，并签发 Token。
+     */
+    private LoginResultVO createLoginResult(UserAccount user) {
         UUID sessionId = UUID.randomUUID();
         String refreshToken = refreshTokenService.create(sessionId);
         Instant now = Instant.now();
@@ -151,19 +180,25 @@ public class AuthServiceImpl implements AuthService {
      * 检查账号是否可登录，并使用 BCrypt 校验密码；失败时抛出认证异常。
      */
     private void validatePasswordLogin(UserAccount user, String password) {
-        // 账号不存在、已删除和密码错误使用相同提示，避免泄露手机号是否已注册。
-        if (user == null || Integer.valueOf(1).equals(user.getDeleted())) {
-            throw new AuthException(BAD_CREDENTIALS);
-        }
-        if (Integer.valueOf(0).equals(user.getStatus())) {
-            throw new AuthException(ACCOUNT_DISABLED);
-        }
+        validateAvailableUser(user, BAD_CREDENTIALS);
         // 历史异常数据没有密码摘要时按认证失败处理，禁止绕过密码校验。
         if (user.getPasswordHash() == null || user.getPasswordHash().isBlank()) {
             throw new AuthException(BAD_CREDENTIALS);
         }
         if (!passwordService.matches(password, user.getPasswordHash())) {
             throw new AuthException(BAD_CREDENTIALS);
+        }
+    }
+
+    /**
+     * 校验账号存在、未删除且未禁用；不存在时不泄露手机号是否已注册。
+     */
+    private void validateAvailableUser(UserAccount user, String missingUserMessage) {
+        if (user == null || Integer.valueOf(1).equals(user.getDeleted())) {
+            throw new AuthException(missingUserMessage);
+        }
+        if (Integer.valueOf(0).equals(user.getStatus())) {
+            throw new AuthException(ACCOUNT_DISABLED);
         }
     }
 

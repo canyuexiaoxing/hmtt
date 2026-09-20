@@ -47,6 +47,36 @@ Content-Type: application/json
   client.global.set("refreshCookie", response.headers.valueOf("Set-Cookie").split(";")[0]);
 %}
 
+### 发送登录验证码：本地开发时去 hmtt-user 服务日志读取验证码
+# @name sendLoginCode
+POST {{baseUrl}}/api/v1/auth/login-codes
+Content-Type: application/json
+
+{
+  "phone": "13900003001"
+}
+
+### 短信登录：将 code 替换成上一请求在服务日志中输出的六位验证码
+# @name smsLogin
+POST {{baseUrl}}/api/v1/auth/login/sms
+Content-Type: application/json
+
+{
+  "phone": "13900003001",
+  "code": "000000"
+}
+
+> {%
+  client.test("短信登录成功", function() {
+    client.assert(response.status === 200, "短信登录请求应返回 200");
+    client.assert(response.body.data.accessToken, "响应应返回 Access Token");
+    client.assert(!response.body.data.refreshToken, "响应 JSON 不应暴露 Refresh Token");
+    client.assert(response.headers.valueOf("Set-Cookie").includes("HttpOnly"), "Refresh Cookie 必须是 HttpOnly");
+  });
+  client.global.set("accessToken", response.body.data.accessToken);
+  client.global.set("refreshCookie", response.headers.valueOf("Set-Cookie").split(";")[0]);
+%}
+
 ### 刷新：使用登录响应中的 Refresh Cookie，轮换 Access Token 和 Refresh Cookie
 # @name refresh
 POST {{baseUrl}}/api/v1/auth/refresh

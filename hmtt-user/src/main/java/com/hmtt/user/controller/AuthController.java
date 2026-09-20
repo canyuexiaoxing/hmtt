@@ -3,10 +3,13 @@ package com.hmtt.user.controller;
 import com.hmtt.common.web.Result;
 import com.hmtt.user.config.AuthTokenProperties;
 import com.hmtt.user.controller.request.PasswordLoginRequest;
+import com.hmtt.user.controller.request.LoginCodeRequest;
 import com.hmtt.user.controller.request.RegistrationCodeRequest;
 import com.hmtt.user.controller.request.RegistrationRequest;
+import com.hmtt.user.controller.request.SmsLoginRequest;
 import com.hmtt.user.domain.dto.PasswordLoginCommand;
 import com.hmtt.user.domain.dto.RegistrationCommand;
+import com.hmtt.user.domain.dto.SmsLoginCommand;
 import com.hmtt.user.domain.vo.AccessTokenVO;
 import com.hmtt.user.domain.vo.LoginResultVO;
 import com.hmtt.user.exception.AuthException;
@@ -62,6 +65,26 @@ public class AuthController {
                                                HttpServletResponse response) {
         PasswordLoginCommand command = new PasswordLoginCommand(request.getPhone(), request.getPassword());
         LoginResultVO result = authService.passwordLogin(command);
+        writeRefreshCookie(response, result.getRefreshToken());
+        return Result.success(result);
+    }
+
+    /**
+     * 发送短信验证码登录所需的验证码；验证码本身不会返回给调用方。
+     */
+    @PostMapping("/login-codes")
+    public Result<Void> sendLoginCode(@Valid @RequestBody LoginCodeRequest request) {
+        smsVerificationService.sendLoginCode(request.getPhone());
+        return Result.success(null);
+    }
+
+    /**
+     * 使用手机号和短信验证码登录，并将 Refresh Token 写入 HttpOnly Cookie。
+     */
+    @PostMapping("/login/sms")
+    public Result<LoginResultVO> smsLogin(@Valid @RequestBody SmsLoginRequest request,
+                                          HttpServletResponse response) {
+        LoginResultVO result = authService.smsLogin(new SmsLoginCommand(request.getPhone(), request.getCode()));
         writeRefreshCookie(response, result.getRefreshToken());
         return Result.success(result);
     }
