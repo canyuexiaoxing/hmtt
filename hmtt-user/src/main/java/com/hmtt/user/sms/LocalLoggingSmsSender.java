@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
  * 本地开发环境的短信发送器：只记录验证码，不调用真实短信平台。
  */
 @Component
-@Profile("dev")
+@Profile({"dev", "test"})
 public class LocalLoggingSmsSender implements SmsSender {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(LocalLoggingSmsSender.class);

@@ -7,6 +7,7 @@
 MySQL 用于第一阶段的核心业务数据：
 
 - `hmtt_user`：用户服务数据库
+- `hmtt_user_test`：用户服务自动化测试专用数据库
 - `hmtt_article`：文章服务数据库
 - `hmtt_media`：自媒体稿件与审核服务数据库
 - `hmtt_media_test`：自媒体模块自动化测试专用数据库
@@ -108,6 +109,7 @@ password: hmtt123456
 
 ```text
 hmtt_user
+hmtt_user_test
 hmtt_article
 hmtt_media
 hmtt_media_test
@@ -127,6 +129,7 @@ E:\workp\hmsc\docker\mysql\init\01-init-databases.sql
 
 ```text
 hmtt_user
+hmtt_user_test
 hmtt_article
 hmtt_media
 hmtt_media_test
