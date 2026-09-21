@@ -4,6 +4,7 @@
 # Local Codex and Docker CLI state
 .agents/
 .docker-cli-config/
+.worktrees/
 
 # Local authentication secrets
 hmtt-user/.local-secrets/
