@@ -14,10 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -51,13 +48,6 @@ class AuthServiceTest {
     private LoginSessionRepository loginSessionRepository;
 
     private final List<UUID> sessionIds = new ArrayList<>();
-
-    @DynamicPropertySource
-    static void configureAuthenticationKey(DynamicPropertyRegistry registry) {
-        registry.add("hmtt.auth.jwt.private-key-path", () -> Path.of(
-                "E:", "workp", "hmsc", "hmtt-user", ".local-secrets", "hmtt-user-rs256-private.der"
-        ).toString());
-    }
 
     @AfterEach
     void cleanUp() {

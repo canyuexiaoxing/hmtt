@@ -7,11 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-
-import java.nio.file.Path;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -30,13 +26,6 @@ class InternalUserRoleControllerTest {
 
     @MockitoBean
     private UserAccountMapper userAccountMapper;
-
-    @DynamicPropertySource
-    static void configureAuthenticationKey(DynamicPropertyRegistry registry) {
-        registry.add("hmtt.auth.jwt.private-key-path", () -> Path.of(
-                "E:", "workp", "hmsc", "hmtt-user", ".local-secrets", "hmtt-user-rs256-private.der"
-        ).toString());
-    }
 
     @Test
     void shouldReturnCurrentRoleForActiveUser() throws Exception {

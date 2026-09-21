@@ -71,6 +71,8 @@ hmtt_search
 自动化测试不与开发联调共用数据库。当前媒体模块使用：
 
 ```text
+hmtt_user       开发与手动联调
+hmtt_user_test  用户模块 Maven 自动化测试
 hmtt_media      开发与手动联调
 hmtt_media_test Maven 自动化测试
 ```
@@ -95,6 +97,7 @@ hmtt
 
 ```sql
 GRANT ALL PRIVILEGES ON hmtt_user.* TO 'hmtt'@'%';
+GRANT ALL PRIVILEGES ON hmtt_user_test.* TO 'hmtt'@'%';
 GRANT ALL PRIVILEGES ON hmtt_article.* TO 'hmtt'@'%';
 GRANT ALL PRIVILEGES ON hmtt_media_test.* TO 'hmtt'@'%';
 ```
