@@ -55,7 +55,7 @@ class AuthServiceImplSmsLoginTest {
     @Test
     void shouldCreateSessionAndIssueTokensForAvailableUser() {
         UserAccount user = availableUser();
-        when(userAccountMapper.selectOne(any())).thenReturn(user);
+        when(userAccountMapper.selectByPhoneForUpdate(PHONE)).thenReturn(user);
         when(refreshTokenService.create(any(UUID.class))).thenReturn("refresh-token");
         when(refreshTokenService.hash("refresh-token")).thenReturn("refresh-token-hash");
         when(jwtTokenService.issue(eq(user.getId()), any(UUID.class))).thenReturn("access-token");
@@ -65,6 +65,7 @@ class AuthServiceImplSmsLoginTest {
 
         ArgumentCaptor<LoginSession> sessionCaptor = ArgumentCaptor.forClass(LoginSession.class);
         verify(smsVerificationService).verifyAndConsumeLoginCode(PHONE, "123456");
+        verify(userAccountMapper).selectByPhoneForUpdate(PHONE);
         verify(loginSessionRepository).create(sessionCaptor.capture());
         assertThat(sessionCaptor.getValue().userId()).isEqualTo(user.getId());
         assertThat(sessionCaptor.getValue().refreshTokenHash()).isEqualTo("refresh-token-hash");
@@ -75,7 +76,7 @@ class AuthServiceImplSmsLoginTest {
 
     @Test
     void shouldNotRevealWhetherUserExistsAfterConsumingLoginCode() {
-        when(userAccountMapper.selectOne(any())).thenReturn(null);
+        when(userAccountMapper.selectByPhoneForUpdate(PHONE)).thenReturn(null);
         AuthService authService = authService();
 
         assertThatThrownBy(() -> authService.smsLogin(new SmsLoginCommand(PHONE, "123456")))

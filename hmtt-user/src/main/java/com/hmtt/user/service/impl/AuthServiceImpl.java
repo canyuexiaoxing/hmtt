@@ -1,6 +1,5 @@
 package com.hmtt.user.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.hmtt.user.domain.dto.PasswordLoginCommand;
 import com.hmtt.user.domain.dto.SmsLoginCommand;
 import com.hmtt.user.domain.entity.UserAccount;
@@ -19,6 +18,7 @@ import com.hmtt.user.security.RefreshTokenService;
 import com.hmtt.user.service.AuthService;
 import com.hmtt.user.service.SmsVerificationService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -68,6 +68,7 @@ public class AuthServiceImpl implements AuthService {
      * @return 包含 Access Token、仅供写入 Cookie 的 Refresh Token，以及用户公开信息的登录结果
      */
     @Override
+    @Transactional
     public LoginResultVO passwordLogin(PasswordLoginCommand command) {
         UserAccount user = findUserByPhone(command.getPhone());
         validatePasswordLogin(user, command.getPassword());
@@ -82,6 +83,7 @@ public class AuthServiceImpl implements AuthService {
      * @return 包含 Access Token、仅供写入 Cookie 的 Refresh Token，以及用户公开信息的登录结果
      */
     @Override
+    @Transactional
     public LoginResultVO smsLogin(SmsLoginCommand command) {
         smsVerificationService.verifyAndConsumeLoginCode(command.getPhone(), command.getCode());
         UserAccount user = findUserByPhone(command.getPhone());
@@ -166,14 +168,10 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 按手机号查询一条账号记录。
+     * 在当前认证事务中锁定手机号对应的账号，避免与重置密码并发创建旧凭证会话。
      */
     private UserAccount findUserByPhone(String phone) {
-        return userAccountMapper.selectOne(
-                new LambdaQueryWrapper<UserAccount>()
-                        .eq(UserAccount::getPhone, phone)
-                        .last("LIMIT 1")
-        );
+        return userAccountMapper.selectByPhoneForUpdate(phone);
     }
 
     /**

@@ -18,6 +18,7 @@ import java.util.UUID;
 public class LoginSessionRepository {
 
     private static final String KEY_PREFIX = "hmtt:auth:session:";
+    private static final String USER_SESSIONS_KEY_PREFIX = "hmtt:auth:user-sessions:";
     private static final DefaultRedisScript<Long> ROTATE_REFRESH_TOKEN_SCRIPT = new DefaultRedisScript<>("""
             if redis.call('HGET', KEYS[1], 'refreshTokenHash') ~= ARGV[1] then
                 return 0
@@ -25,6 +26,14 @@ public class LoginSessionRepository {
             redis.call('HSET', KEYS[1], 'refreshTokenHash', ARGV[2])
             redis.call('EXPIRE', KEYS[1], ARGV[3])
             return 1
+            """, Long.class);
+    private static final DefaultRedisScript<Long> DELETE_ALL_USER_SESSIONS_SCRIPT = new DefaultRedisScript<>("""
+            local sessionIds = redis.call('SMEMBERS', KEYS[1])
+            for _, sessionId in ipairs(sessionIds) do
+                redis.call('DEL', ARGV[1] .. sessionId)
+            end
+            redis.call('DEL', KEYS[1])
+            return #sessionIds
             """, Long.class);
 
     private final StringRedisTemplate stringRedisTemplate;
@@ -38,13 +47,17 @@ public class LoginSessionRepository {
      */
     public void create(LoginSession session) {
         String key = key(session.sessionId());
+        Duration remainingTtl = Duration.between(Instant.now(), session.expiresAt());
         stringRedisTemplate.opsForHash().putAll(key, Map.of(
                 "userId", session.userId().toString(),
                 "refreshTokenHash", session.refreshTokenHash(),
                 "createdAt", session.createdAt().toString(),
                 "expiresAt", session.expiresAt().toString()
         ));
-        stringRedisTemplate.expire(key, Duration.between(Instant.now(), session.expiresAt()));
+        stringRedisTemplate.expire(key, remainingTtl);
+        String userSessionsKey = userSessionsKey(session.userId());
+        stringRedisTemplate.opsForSet().add(userSessionsKey, session.sessionId().toString());
+        stringRedisTemplate.expire(userSessionsKey, remainingTtl);
     }
 
     /**
@@ -87,10 +100,31 @@ public class LoginSessionRepository {
      * 删除当前设备的会话，使其不能再刷新 Token。
      */
     public void delete(UUID sessionId) {
-        stringRedisTemplate.delete(key(sessionId));
+        find(sessionId).ifPresent(session -> {
+            stringRedisTemplate.delete(key(sessionId));
+            stringRedisTemplate.opsForSet().remove(
+                    userSessionsKey(session.userId()),
+                    sessionId.toString()
+            );
+        });
+    }
+
+    /**
+     * 删除用户在所有设备上的登录会话；重复删除或会话自然过期时仍可安全执行。
+     */
+    public void deleteAllByUserId(Long userId) {
+        stringRedisTemplate.execute(
+                DELETE_ALL_USER_SESSIONS_SCRIPT,
+                List.of(userSessionsKey(userId)),
+                KEY_PREFIX
+        );
     }
 
     private String key(UUID sessionId) {
         return KEY_PREFIX + sessionId;
+    }
+
+    private String userSessionsKey(Long userId) {
+        return USER_SESSIONS_KEY_PREFIX + userId;
     }
 }

@@ -8,6 +8,7 @@ import com.hmtt.user.domain.vo.LoginResultVO;
 import com.hmtt.user.domain.vo.LoginUserVO;
 import com.hmtt.user.service.AuthService;
 import com.hmtt.user.service.SmsVerificationService;
+import com.hmtt.user.service.UserPasswordResetService;
 import com.hmtt.user.service.UserRegistrationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,9 @@ class AuthControllerSmsLoginTest {
     @Mock
     private UserRegistrationService userRegistrationService;
 
+    @Mock
+    private UserPasswordResetService userPasswordResetService;
+
     private AuthController authController;
 
     @BeforeEach
@@ -48,7 +52,7 @@ class AuthControllerSmsLoginTest {
         AuthTokenProperties properties = new AuthTokenProperties();
         properties.setRefreshTokenTtl(Duration.ofDays(7));
         authController = new AuthController(
-                authService, properties, smsVerificationService, userRegistrationService
+                authService, properties, smsVerificationService, userRegistrationService, userPasswordResetService
         );
     }
 

@@ -22,6 +22,8 @@ public class SmsVerificationServiceImpl implements SmsVerificationService {
     private static final String REGISTER_COOLDOWN_KEY_PREFIX = "hmtt:auth:sms:register:cooldown:";
     private static final String LOGIN_CODE_KEY_PREFIX = "hmtt:auth:sms:login:code:";
     private static final String LOGIN_COOLDOWN_KEY_PREFIX = "hmtt:auth:sms:login:cooldown:";
+    private static final String PASSWORD_RESET_CODE_KEY_PREFIX = "hmtt:auth:sms:reset:code:";
+    private static final String PASSWORD_RESET_COOLDOWN_KEY_PREFIX = "hmtt:auth:sms:reset:cooldown:";
     private static final DefaultRedisScript<Long> VERIFY_AND_DELETE_CODE_SCRIPT = new DefaultRedisScript<>(
             "local code = redis.call('GET', KEYS[1])\n"
                     + "if code == ARGV[1] then\n"
@@ -65,6 +67,14 @@ public class SmsVerificationServiceImpl implements SmsVerificationService {
     }
 
     /**
+     * 生成六位重置密码验证码，使用独立 Redis 键避免与注册、登录验证码混用。
+     */
+    @Override
+    public void sendPasswordResetCode(String phone) {
+        sendCode(phone, PASSWORD_RESET_CODE_KEY_PREFIX, PASSWORD_RESET_COOLDOWN_KEY_PREFIX);
+    }
+
+    /**
      * 通过 Redis Lua 脚本原子地完成验证码比对与删除，避免并发注册重复消费同一验证码。
      */
     @Override
@@ -78,6 +88,14 @@ public class SmsVerificationServiceImpl implements SmsVerificationService {
     @Override
     public void verifyAndConsumeLoginCode(String phone, String code) {
         verifyAndConsumeCode(LOGIN_CODE_KEY_PREFIX + phone, code);
+    }
+
+    /**
+     * 通过 Redis Lua 脚本原子地完成重置密码验证码比对与删除。
+     */
+    @Override
+    public void verifyAndConsumePasswordResetCode(String phone, String code) {
+        verifyAndConsumeCode(PASSWORD_RESET_CODE_KEY_PREFIX + phone, code);
     }
 
     private void sendCode(String phone, String codeKeyPrefix, String cooldownKeyPrefix) {

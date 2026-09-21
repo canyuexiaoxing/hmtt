@@ -4,10 +4,13 @@ import com.hmtt.common.web.Result;
 import com.hmtt.user.config.AuthTokenProperties;
 import com.hmtt.user.controller.request.PasswordLoginRequest;
 import com.hmtt.user.controller.request.LoginCodeRequest;
+import com.hmtt.user.controller.request.PasswordResetCodeRequest;
+import com.hmtt.user.controller.request.PasswordResetRequest;
 import com.hmtt.user.controller.request.RegistrationCodeRequest;
 import com.hmtt.user.controller.request.RegistrationRequest;
 import com.hmtt.user.controller.request.SmsLoginRequest;
 import com.hmtt.user.domain.dto.PasswordLoginCommand;
+import com.hmtt.user.domain.dto.PasswordResetCommand;
 import com.hmtt.user.domain.dto.RegistrationCommand;
 import com.hmtt.user.domain.dto.SmsLoginCommand;
 import com.hmtt.user.domain.vo.AccessTokenVO;
@@ -15,6 +18,7 @@ import com.hmtt.user.domain.vo.LoginResultVO;
 import com.hmtt.user.exception.AuthException;
 import com.hmtt.user.service.AuthService;
 import com.hmtt.user.service.SmsVerificationService;
+import com.hmtt.user.service.UserPasswordResetService;
 import com.hmtt.user.service.UserRegistrationService;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.Cookie;
@@ -45,13 +49,17 @@ public class AuthController {
 
     private final UserRegistrationService userRegistrationService;
 
+    private final UserPasswordResetService userPasswordResetService;
+
     public AuthController(AuthService authService, AuthTokenProperties authTokenProperties,
                           SmsVerificationService smsVerificationService,
-                          UserRegistrationService userRegistrationService) {
+                          UserRegistrationService userRegistrationService,
+                          UserPasswordResetService userPasswordResetService) {
         this.authService = authService;
         this.authTokenProperties = authTokenProperties;
         this.smsVerificationService = smsVerificationService;
         this.userRegistrationService = userRegistrationService;
+        this.userPasswordResetService = userPasswordResetService;
     }
 
     /**
@@ -105,6 +113,26 @@ public class AuthController {
     public Result<Void> register(@Valid @RequestBody RegistrationRequest request) {
         userRegistrationService.register(new RegistrationCommand(
                 request.getPhone(), request.getCode(), request.getPassword()
+        ));
+        return Result.success(null);
+    }
+
+    /**
+     * 发送重置密码验证码；不根据手机号是否已注册返回不同结果。
+     */
+    @PostMapping("/password-reset-codes")
+    public Result<Void> sendPasswordResetCode(@Valid @RequestBody PasswordResetCodeRequest request) {
+        smsVerificationService.sendPasswordResetCode(request.getPhone());
+        return Result.success(null);
+    }
+
+    /**
+     * 校验短信验证码后更新密码，并注销该用户所有设备会话。
+     */
+    @PostMapping("/password/reset")
+    public Result<Void> resetPassword(@Valid @RequestBody PasswordResetRequest request) {
+        userPasswordResetService.reset(new PasswordResetCommand(
+                request.getPhone(), request.getCode(), request.getNewPassword()
         ));
         return Result.success(null);
     }
