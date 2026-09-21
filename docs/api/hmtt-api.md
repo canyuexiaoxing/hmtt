@@ -474,8 +474,42 @@ GET /api/v1/articles/{id}
 
 文章不存在或不是 `PUBLISHED` 状态时返回 HTTP `404`。
 
-## 6. 当前状态说明
+## 6. 重置密码
 
-本文只描述当前已实现的接口。找回密码、删除稿件、频道管理、审核任务分配和前端页面尚未实现，不能作为现有 API 使用。
+### 6.1 发送重置密码验证码
+
+```http
+POST /api/v1/auth/password-reset-codes
+Content-Type: application/json
+```
+
+```json
+{
+  "phone": "13900003001"
+}
+```
+
+接口不会根据手机号是否已注册返回不同结果。验证码 5 分钟内有效，同一手机号 60 秒内只能发送一次。
+
+### 6.2 提交新密码
+
+```http
+POST /api/v1/auth/password/reset
+Content-Type: application/json
+```
+
+```json
+{
+  "phone": "13900003001",
+  "code": "123456",
+  "newPassword": "newPassword123"
+}
+```
+
+成功后不自动登录，并立即删除该账号全部 Redis 登录会话。验证码无效或过期返回 HTTP `400`；账号不可用返回 HTTP `401`。
+
+## 7. 当前状态说明
+
+本文只描述当前已实现的接口。删除稿件、频道管理、审核任务分配和前端页面尚未实现，不能作为现有 API 使用。
 
 对应可执行请求参考：[auth.http](../../http/auth.http) 和 [media-publication.http](../../http/media-publication.http)。

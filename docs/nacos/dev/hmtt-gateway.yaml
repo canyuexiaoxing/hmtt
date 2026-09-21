@@ -58,6 +58,10 @@ hmtt:
         - method: POST
           path: /api/v1/auth/login/sms
         - method: POST
+          path: /api/v1/auth/password-reset-codes
+        - method: POST
+          path: /api/v1/auth/password/reset
+        - method: POST
           path: /api/v1/auth/registration-codes
         - method: POST
           path: /api/v1/auth/register

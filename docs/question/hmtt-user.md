@@ -2,7 +2,7 @@
 
 ## 1. 用户模块当前完成了哪些认证能力？
 
-当前完成手机号密码登录、短信验证码登录、手机号验证码注册、刷新 Access Token 和退出登录。入口在 `AuthController`，业务编排在 `AuthServiceImpl`，账号数据来自 `user_account` 表，表结构由 Flyway 的 `V1__create_user_account.sql` 管理。
+当前完成手机号密码登录、短信验证码登录、手机号验证码注册、手机号验证码重置密码、刷新 Access Token 和退出登录。入口在 `AuthController`，业务编排在 `AuthServiceImpl` 或对应的注册、重置服务，账号数据来自 `user_account` 表，表结构由 Flyway 的 `V1__create_user_account.sql` 管理。
 
 登录成功后返回短期 Access Token 和公开用户信息，Refresh Token 不直接放在响应 JSON，而是写入浏览器 Cookie。
 
@@ -87,4 +87,28 @@ Lua 条件更新还避免两个并发刷新请求都成功，导致同一会话�
 注册验证码用于“创建账号”，登录验证码用于“验证已有账号身份”。两者分别使用 `/registration-codes`、`/login-codes` 接口，以及 `register`、`login` 前缀的 Redis Key，避免注册验证码被拿去登录，或登录验证码被拿去创建账号。
 
 短信登录成功后不另写 Token 逻辑，而是复用 `AuthServiceImpl` 的会话创建与 Token 签发流程，保证密码登录和短信登录的 Access Token、Refresh Cookie、Redis 会话结构完全一致。
+
+## 17. 重置密码为什么不直接返回新 Token，而是让用户重新登录？
+
+重置密码只负责证明手机号控制权、更新密码摘要，并撤销该账号所有旧会话。它不自动登录，避免把“找回账号”和“签发新设备会话”混在一个接口中，也让客户端明确走一次新密码登录流程。
+
+这样做还便于后续加入图形验证码、风控、设备信任或密码修改通知等环节；这些规则不会反过来影响 Token 签发主流程。
+
+## 18. 密码重置后，为什么需要让所有设备下线？
+
+用户忘记密码可能意味着旧密码已经泄露。只修改 MySQL 中的 `password_hash` 不会让已经签发的 Access Token 或 Refresh Token 自动失效，因此攻击者持有的旧会话仍可能继续使用。
+
+项目为 Redis 会话增加 `hmtt:auth:user-sessions:{userId}` Set 索引。重置成功后，通过 Lua 脚本删除索引中的全部会话 Key；网关下次检查旧 Access Token 对应会话时就会返回 401。
+
+## 19. 重置密码和登录同时发生，会不会产生旧密码登录的新会话？
+
+两条登录路径和重置密码都会通过 `selectByPhoneForUpdate` 锁定同一条 `user_account` 记录。在同一账号上，数据库会让它们串行执行：若旧登录先完成，重置随后会删除它刚创建的会话；若重置先完成，旧密码校验会失败。
+
+这避免了只改密码但遗漏并发登录所创建会话的窗口。验证码本身则由 Redis Lua 脚本原子消费，正确验证码不能并发成功两次。
+
+## 20. MySQL 更新密码和 Redis 删除会话不是一个事务，如何处理一致性？
+
+MySQL 和 Redis 没有被伪装成一个分布式事务。业务先消费验证码，在 MySQL 事务内更新 BCrypt 密码摘要，然后删除 Redis 会话；Redis 删除失败时会抛出异常，接口不会返回成功，MySQL 事务会回滚。
+
+验证码已经消费的极端失败场景需要用户重新获取验证码，这比“密码已改但仍对外声称所有设备已下线”更可控。后续规模扩大后可以加入审计事件和补偿任务增强可观测性。
 
