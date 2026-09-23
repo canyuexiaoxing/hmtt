@@ -3,10 +3,10 @@ package com.hmtt.article.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.hmtt.article.domain.entity.ArticleInfo;
+import com.hmtt.article.domain.cache.CachedArticleDetail;
 import com.hmtt.article.domain.vo.ArticleDetailVO;
 import com.hmtt.article.domain.vo.ArticlePageVO;
 import com.hmtt.article.domain.vo.ArticleSummaryVO;
-import com.hmtt.article.exception.ArticleNotFoundException;
 import com.hmtt.article.mapper.ArticleInfoMapper;
 import org.springframework.stereotype.Service;
 
@@ -22,10 +22,16 @@ public class ArticleReadServiceImpl implements ArticleReadService {
     private static final int SUMMARY_MAX_LENGTH = 120;
 
     private final ArticleInfoMapper articleInfoMapper;
+    private final ArticleDetailCacheService articleDetailCacheService;
+    private final ArticleReadCountService articleReadCountService;
 
-    /** 注入公开文章的数据访问接口。 */
-    public ArticleReadServiceImpl(ArticleInfoMapper articleInfoMapper) {
+    /** 注入列表查询、详情缓存和实时 PV 服务。 */
+    public ArticleReadServiceImpl(ArticleInfoMapper articleInfoMapper,
+                                  ArticleDetailCacheService articleDetailCacheService,
+                                  ArticleReadCountService articleReadCountService) {
         this.articleInfoMapper = articleInfoMapper;
+        this.articleDetailCacheService = articleDetailCacheService;
+        this.articleReadCountService = articleReadCountService;
     }
 
     /** 分页返回已发布文章的轻量摘要。 */
@@ -48,22 +54,11 @@ public class ArticleReadServiceImpl implements ArticleReadService {
     /** 查询指定 ID 的已发布文章详情。 */
     @Override
     public ArticleDetailVO getPublishedDetail(Long articleId) {
-        ArticleInfo article = articleInfoMapper.selectOne(
-                new LambdaQueryWrapper<ArticleInfo>()
-                        .eq(ArticleInfo::getId, articleId)
-                        .eq(ArticleInfo::getStatus, PUBLISHED_STATUS)
-        );
-        if (article == null) {
-            throw new ArticleNotFoundException("文章不存在或暂不可阅读");
-        }
+        CachedArticleDetail article = articleDetailCacheService.getPublishedDetail(articleId);
+        long readCount = articleReadCountService.increment(articleId);
         return new ArticleDetailVO(
-                article.getId(),
-                article.getAuthorId(),
-                article.getChannelId(),
-                article.getTitle(),
-                article.getContent(),
-                article.getPublishTime(),
-                article.getReadCount() == null ? 0L : article.getReadCount()
+                article.id(), article.authorId(), article.channelId(), article.title(),
+                article.content(), article.publishTime(), readCount
         );
     }
 

@@ -73,3 +73,11 @@
 | RabbitMQ 重复投递 | 同一来源稿件在 `article_info` 中始终只有一条公开文章 | 通过 |
 
 重复消息验证方式：将已发布稿件对应的同一条 Outbox payload 再投递到 `hmtt.article.events` 交换机，路由键为 `article.published`。投递前后按 `source_media_article_id` 查询 `article_info`，记录数均为 `1`。
+
+## 8. 阅读量与详情缓存联调
+
+公开详情使用 Cache Aside 缓存已发布文章静态字段，正常缓存 Key 为 `hmtt:article:detail:{id}`，空值标记为 `hmtt:article:detail:empty:{id}`，重建锁为 `hmtt:article:detail:lock:{id}`。详情有效期 30～35 分钟，空值 2 分钟，锁 10 秒。Redis 故障时回源 MySQL，不阻断阅读。
+
+每次成功读取详情后，用 Redis `hmtt:article:read:total:{id}` 累加一次 PV，并将文章 ID 加入 `hmtt:article:read:dirty`。总数 Key 每次阅读续期 7 天。默认每 30 秒最多同步 200 篇文章，MySQL 用 `GREATEST(read_count, 快照)` 避免重复任务增加计数；只有快照同步后总数未变化才清除 dirty 成员。
+
+在网关连续请求两次 `GET /api/v1/articles/{publicArticleId}`，第二次响应的 `readCount` 应比第一次多 1。列表 `GET /api/v1/articles?page=1&size=20` 读取 MySQL 持久化值，可能暂时落后；约 30 秒后查看 `article_info.read_count` 确认同步。自动化测试使用 `hmtt_article_test` 和 Redis DB 2，不清空开发库。

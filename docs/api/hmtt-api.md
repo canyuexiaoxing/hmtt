@@ -438,7 +438,8 @@ GET /api/v1/articles?page=1&size=20&channelId=1
         "channelId": 1,
         "title": "文章标题",
         "summary": "文章正文摘要",
-        "publishTime": "2026-08-25T01:17:30.671"
+        "publishTime": "2026-08-25T01:17:30.671",
+        "readCount": 120
       }
     ]
   }
@@ -446,6 +447,7 @@ GET /api/v1/articles?page=1&size=20&channelId=1
 ```
 
 分页参数不合法时返回 HTTP `400`。
+列表的 `readCount` 来自 MySQL 已同步的总数，可能短暂落后于详情接口。
 
 ### 5.2 查询公开文章详情
 
@@ -467,12 +469,14 @@ GET /api/v1/articles/{id}
     "channelId": 1,
     "title": "文章标题",
     "content": "文章正文",
-    "publishTime": "2026-08-25T01:17:30.671"
+    "publishTime": "2026-08-25T01:17:30.671",
+    "readCount": 121
   }
 }
 ```
 
 文章不存在或不是 `PUBLISHED` 状态时返回 HTTP `404`。
+每次成功读取详情计为一次 PV，包括匿名请求和重复打开；`readCount` 优先返回 Redis 实时总数。Redis 不可用时仍读取 MySQL，返回已持久化总数，本次 PV 可能丢失。
 
 ## 6. 重置密码
 

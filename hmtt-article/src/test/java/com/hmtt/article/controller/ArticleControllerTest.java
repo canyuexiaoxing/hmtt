@@ -3,12 +3,14 @@ package com.hmtt.article.controller;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.hmtt.article.domain.entity.ArticleInfo;
 import com.hmtt.article.mapper.ArticleInfoMapper;
+import com.hmtt.article.repository.ArticleReadCountRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
@@ -32,10 +34,22 @@ class ArticleControllerTest {
     @Autowired
     private ArticleInfoMapper articleInfoMapper;
 
+    @Autowired
+    private ArticleReadCountRepository readCountRepository;
+
+    @Autowired
+    private StringRedisTemplate redis;
+
     private final List<Long> articleIds = new ArrayList<>();
 
     @AfterEach
     void cleanUp() {
+        for (Long id : articleIds) {
+            redis.delete(readCountRepository.totalKey(id));
+            readCountRepository.removeDirty(id);
+            redis.delete("hmtt:article:detail:" + id);
+            redis.delete("hmtt:article:detail:empty:" + id);
+        }
         if (!articleIds.isEmpty()) {
             articleInfoMapper.deleteByIds(articleIds);
         }
@@ -67,7 +81,12 @@ class ArticleControllerTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.id").value(article.getId()))
                 .andExpect(jsonPath("$.data.content").value("用于接口测试的文章正文。"))
-                .andExpect(jsonPath("$.data.readCount").value(25));
+                .andExpect(jsonPath("$.data.readCount").value(26));
+
+        mockMvc.perform(get("/api/v1/articles/{id}", article.getId())
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.readCount").value(27));
     }
 
     @Test

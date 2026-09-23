@@ -104,3 +104,9 @@ GET {{baseUrl}}/api/v1/articles?page=1&size=20&channelId=1
 
 ### 公开详情：先从上一条公开列表响应中复制公开文章 ID，再填入本机私密环境的 publicArticleId
 GET {{baseUrl}}/api/v1/articles/{{publicArticleId}}
+
+### 再次读取同一公开文章：本次 readCount 应比上次增加 1
+GET {{baseUrl}}/api/v1/articles/{{publicArticleId}}
+
+### 查询持久化阅读量：列表 readCount 可能暂时落后于详情，等待同步后再查
+GET {{baseUrl}}/api/v1/articles?page=1&size=20&channelId=1
