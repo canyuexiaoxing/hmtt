@@ -3,6 +3,9 @@ package com.hmtt.article.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.hmtt.article.domain.entity.ArticleInfo;
 import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /**
  * 公开文章的数据访问接口。
@@ -20,4 +23,17 @@ public interface ArticleInfoMapper extends BaseMapper<ArticleInfo> {
             ON DUPLICATE KEY UPDATE source_media_article_id = article_info.source_media_article_id
             """)
     int insertIfAbsent(ArticleInfo articleInfo);
+
+    /** 以总数快照幂等更新阅读量，较旧的快照不能覆盖新值。 */
+    @Update("""
+            UPDATE article_info
+            SET read_count = GREATEST(read_count, #{readCount})
+            WHERE id = #{articleId}
+            """)
+    int updateReadCountMax(@Param("articleId") Long articleId,
+                           @Param("readCount") long readCount);
+
+    /** 读取持久化的阅读量基线。 */
+    @Select("SELECT read_count FROM article_info WHERE id = #{articleId}")
+    Long selectReadCountById(@Param("articleId") Long articleId);
 }

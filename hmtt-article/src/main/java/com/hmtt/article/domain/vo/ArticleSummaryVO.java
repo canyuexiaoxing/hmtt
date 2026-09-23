@@ -10,6 +10,7 @@ public record ArticleSummaryVO(
         Long channelId,
         String title,
         String summary,
-        LocalDateTime publishTime
+        LocalDateTime publishTime,
+        long readCount
 ) {
 }

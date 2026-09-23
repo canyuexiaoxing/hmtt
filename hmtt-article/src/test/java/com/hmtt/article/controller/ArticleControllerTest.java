@@ -53,7 +53,8 @@ class ArticleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.total").value(1))
-                .andExpect(jsonPath("$.data.records[0].title").value("可公开阅读的文章"));
+                .andExpect(jsonPath("$.data.records[0].title").value("可公开阅读的文章"))
+                .andExpect(jsonPath("$.data.records[0].readCount").value(25));
     }
 
     @Test
@@ -65,7 +66,8 @@ class ArticleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.id").value(article.getId()))
-                .andExpect(jsonPath("$.data.content").value("用于接口测试的文章正文。"));
+                .andExpect(jsonPath("$.data.content").value("用于接口测试的文章正文。"))
+                .andExpect(jsonPath("$.data.readCount").value(25));
     }
 
     @Test
@@ -87,6 +89,7 @@ class ArticleControllerTest {
         article.setContent("用于接口测试的文章正文。");
         article.setStatus(status);
         article.setPublishTime(LocalDateTime.now());
+        article.setReadCount(25L);
         articleInfoMapper.insert(article);
         articleIds.add(article.getId());
         return article;

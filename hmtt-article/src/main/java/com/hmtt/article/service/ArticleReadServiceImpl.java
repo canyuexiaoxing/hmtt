@@ -62,7 +62,8 @@ public class ArticleReadServiceImpl implements ArticleReadService {
                 article.getChannelId(),
                 article.getTitle(),
                 article.getContent(),
-                article.getPublishTime()
+                article.getPublishTime(),
+                article.getReadCount() == null ? 0L : article.getReadCount()
         );
     }
 
@@ -73,7 +74,8 @@ public class ArticleReadServiceImpl implements ArticleReadService {
                 article.getChannelId(),
                 article.getTitle(),
                 summarize(article.getContent()),
-                article.getPublishTime()
+                article.getPublishTime(),
+                article.getReadCount() == null ? 0L : article.getReadCount()
         );
     }
 

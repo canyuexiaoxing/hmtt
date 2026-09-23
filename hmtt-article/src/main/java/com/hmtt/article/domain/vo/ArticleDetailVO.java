@@ -11,6 +11,7 @@ public record ArticleDetailVO(
         Long channelId,
         String title,
         String content,
-        LocalDateTime publishTime
+        LocalDateTime publishTime,
+        long readCount
 ) {
 }

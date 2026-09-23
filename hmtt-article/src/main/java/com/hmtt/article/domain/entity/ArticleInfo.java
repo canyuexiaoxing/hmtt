@@ -20,6 +20,7 @@ public class ArticleInfo {
     private String content;
     private String status;
     private LocalDateTime publishTime;
+    private Long readCount;
 
     /** 获取公开文章 ID。 */
     public Long getId() { return id; }
@@ -53,4 +54,8 @@ public class ArticleInfo {
     public LocalDateTime getPublishTime() { return publishTime; }
     /** 设置正式发布时间。 */
     public void setPublishTime(LocalDateTime publishTime) { this.publishTime = publishTime; }
+    /** 获取累计阅读次数。 */
+    public Long getReadCount() { return readCount; }
+    /** 设置累计阅读次数。 */
+    public void setReadCount(Long readCount) { this.readCount = readCount; }
 }
