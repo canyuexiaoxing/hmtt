@@ -28,6 +28,9 @@ public class ArticleReadCountRepository {
     private static final DefaultRedisScript<Long> CLEAR_IF_UNCHANGED = new DefaultRedisScript<>(
             "if redis.call('GET', KEYS[1]) == ARGV[1] then "
                     + "return redis.call('SREM', KEYS[2], ARGV[2]) end return 0", Long.class);
+    private static final DefaultRedisScript<Long> CLEAR_IF_MISSING = new DefaultRedisScript<>(
+            "if redis.call('EXISTS', KEYS[1]) == 0 then "
+                    + "return redis.call('SREM', KEYS[2], ARGV[1]) end return 0", Long.class);
 
     private final StringRedisTemplate redis;
     private final ArticleCacheProperties properties;
@@ -85,7 +88,7 @@ public class ArticleReadCountRepository {
 
     /** 清理计数 Key 已过期的孤立 dirty 成员。 */
     public void removeDirty(Long articleId) {
-        redis.opsForSet().remove(DIRTY_KEY, articleId.toString());
+        redis.execute(CLEAR_IF_MISSING, List.of(totalKey(articleId), DIRTY_KEY), articleId.toString());
     }
 
     /** 返回文章总数 Key，供独立测试数据清理使用。 */
