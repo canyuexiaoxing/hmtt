@@ -24,6 +24,26 @@ spring:
       simple:
         default-requeue-rejected: false
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:hmtt123456}
+      database: 0
+      timeout: 3s
+
+hmtt:
+  article:
+    cache:
+      detail-ttl: 30m
+      detail-ttl-jitter: 5m
+      empty-ttl: 2m
+      rebuild-lock-ttl: 10s
+    read-count:
+      counter-ttl: 7d
+      sync-delay: 30s
+      sync-batch-size: 200
+
 logging:
   level:
     com.hmtt: info
