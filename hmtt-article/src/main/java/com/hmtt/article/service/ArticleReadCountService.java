@@ -22,17 +22,24 @@ public class ArticleReadCountService {
 
     /** 为一次成功的文章详情访问增加一个 PV，返回当前总数。 */
     public long increment(Long articleId) {
+        Long count;
         try {
-            Long count = repository.incrementIfPresent(articleId);
-            if (count != null) {
-                return count;
-            }
-            long baseline = persistedCount(articleId);
-            return repository.initializeAndIncrement(articleId, baseline);
+            count = repository.incrementIfPresent(articleId);
         } catch (DataAccessException exception) {
             log.warn("Article PV unavailable: articleId={}, cause={}",
                     articleId, exception.getClass().getSimpleName());
             return persistedCount(articleId);
+        }
+        if (count != null) {
+            return count;
+        }
+        long baseline = persistedCount(articleId);
+        try {
+            return repository.initializeAndIncrement(articleId, baseline);
+        } catch (DataAccessException exception) {
+            log.warn("Article PV unavailable: articleId={}, cause={}",
+                    articleId, exception.getClass().getSimpleName());
+            return baseline;
         }
     }
 

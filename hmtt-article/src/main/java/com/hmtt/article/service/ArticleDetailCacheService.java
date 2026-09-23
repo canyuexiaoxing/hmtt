@@ -57,34 +57,52 @@ public class ArticleDetailCacheService {
             if (Boolean.TRUE.equals(redis.hasKey(emptyKey))) {
                 throw new ArticleNotFoundException("文章不存在或暂不可阅读");
             }
+        } catch (DataAccessException exception) {
+            logCacheFailure(articleId, exception);
+            return loadFromDatabase(articleId, detailKey, emptyKey, false);
+        }
 
-            String lockKey = LOCK_PREFIX + articleId;
-            String token = UUID.randomUUID().toString();
-            if (Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(
-                    lockKey, token, properties.getCache().getRebuildLockTtl()))) {
+        String lockKey = LOCK_PREFIX + articleId;
+        String token = UUID.randomUUID().toString();
+        boolean locked;
+        try {
+            locked = Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(
+                    lockKey, token, properties.getCache().getRebuildLockTtl()));
+        } catch (DataAccessException exception) {
+            logCacheFailure(articleId, exception);
+            return loadFromDatabase(articleId, detailKey, emptyKey, false);
+        }
+        if (locked) {
+            try {
+                CachedArticleDetail secondRead;
                 try {
-                    CachedArticleDetail secondRead = readCached(detailKey);
-                    if (secondRead != null) {
-                        return secondRead;
-                    }
-                    return loadFromDatabase(articleId, detailKey, emptyKey, true);
-                } finally {
-                    try {
-                        redis.execute(UNLOCK, List.of(lockKey), token);
-                    } catch (DataAccessException exception) {
-                        log.warn("Failed to release article cache lock: articleId={}, cause={}",
-                                articleId, exception.getClass().getSimpleName());
-                    }
+                    secondRead = readCached(detailKey);
+                } catch (DataAccessException exception) {
+                    logCacheFailure(articleId, exception);
+                    return loadFromDatabase(articleId, detailKey, emptyKey, false);
+                }
+                if (secondRead != null) {
+                    return secondRead;
+                }
+                return loadFromDatabase(articleId, detailKey, emptyKey, true);
+            } finally {
+                try {
+                    redis.execute(UNLOCK, List.of(lockKey), token);
+                } catch (DataAccessException exception) {
+                    log.warn("Failed to release article cache lock: articleId={}, cause={}",
+                            articleId, exception.getClass().getSimpleName());
                 }
             }
+        }
 
-            for (int attempt = 0; attempt < 3; attempt++) {
-                try {
-                    Thread.sleep(25);
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            try {
                 CachedArticleDetail cachedAfterWait = readCached(detailKey);
                 if (cachedAfterWait != null) {
                     return cachedAfterWait;
@@ -92,13 +110,17 @@ public class ArticleDetailCacheService {
                 if (Boolean.TRUE.equals(redis.hasKey(emptyKey))) {
                     throw new ArticleNotFoundException("文章不存在或暂不可阅读");
                 }
+            } catch (DataAccessException exception) {
+                logCacheFailure(articleId, exception);
+                return loadFromDatabase(articleId, detailKey, emptyKey, false);
             }
-            return loadFromDatabase(articleId, detailKey, emptyKey, false);
-        } catch (DataAccessException exception) {
-            log.warn("Article cache unavailable: articleId={}, cause={}",
-                    articleId, exception.getClass().getSimpleName());
-            return loadFromDatabase(articleId, detailKey, emptyKey, false);
         }
+        return loadFromDatabase(articleId, detailKey, emptyKey, false);
+    }
+
+    private void logCacheFailure(Long articleId, DataAccessException exception) {
+        log.warn("Article cache unavailable: articleId={}, cause={}",
+                articleId, exception.getClass().getSimpleName());
     }
 
     private CachedArticleDetail readCached(String key) {

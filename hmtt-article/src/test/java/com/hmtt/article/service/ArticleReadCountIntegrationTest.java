@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.hmtt.article.domain.entity.ArticleInfo;
 import com.hmtt.article.mapper.ArticleInfoMapper;
 import com.hmtt.article.repository.ArticleReadCountRepository;
+import com.hmtt.article.job.ArticleReadCountSyncJob;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,18 +26,37 @@ class ArticleReadCountIntegrationTest {
     @Autowired private ArticleReadCountRepository repository;
     @Autowired private ArticleInfoMapper mapper;
     @Autowired private StringRedisTemplate redis;
+    @Autowired private ArticleReadCountSyncJob syncJob;
+
+    @Test
+    void shouldRetainDirtyMarkerForNewReadsAndSyncOnlyCurrentTotal() {
+        ArticleInfo article = newArticle();
+        mapper.insert(article);
+        long id = article.getId();
+        try {
+            redis.delete(repository.totalKey(id));
+            repository.removeDirty(id);
+            assertThat(service.increment(id)).isEqualTo(1L);
+            assertThat(service.increment(id)).isEqualTo(2L);
+            syncJob.syncDirtyCounts();
+            assertThat(mapper.selectReadCountById(id)).isEqualTo(2L);
+
+            assertThat(service.increment(id)).isEqualTo(3L);
+            assertThat(repository.clearDirtyIfUnchanged(id, 2L)).isFalse();
+            assertThat(redis.opsForSet().isMember(repository.dirtyKey(), Long.toString(id))).isTrue();
+            syncJob.syncDirtyCounts();
+            syncJob.syncDirtyCounts();
+            assertThat(mapper.selectReadCountById(id)).isEqualTo(3L);
+        } finally {
+            redis.delete(repository.totalKey(id));
+            repository.removeDirty(id);
+            mapper.deleteById(id);
+        }
+    }
 
     @Test
     void shouldCountConcurrentFirstReadsExactlyOnceEach() throws Exception {
-        ArticleInfo article = new ArticleInfo();
-        article.setId(IdWorker.getId());
-        article.setSourceMediaArticleId(IdWorker.getId());
-        article.setAuthorId(2001L);
-        article.setChannelId(1L);
-        article.setTitle("并发计数测试");
-        article.setContent("正文");
-        article.setStatus("PUBLISHED");
-        article.setPublishTime(LocalDateTime.now());
+        ArticleInfo article = newArticle();
         mapper.insert(article);
         long id = article.getId();
         try {
@@ -67,5 +87,18 @@ class ArticleReadCountIntegrationTest {
             repository.removeDirty(id);
             mapper.deleteById(id);
         }
+    }
+
+    private ArticleInfo newArticle() {
+        ArticleInfo article = new ArticleInfo();
+        article.setId(IdWorker.getId());
+        article.setSourceMediaArticleId(IdWorker.getId());
+        article.setAuthorId(2001L);
+        article.setChannelId(1L);
+        article.setTitle("阅读计数测试");
+        article.setContent("正文");
+        article.setStatus("PUBLISHED");
+        article.setPublishTime(LocalDateTime.now());
+        return article;
     }
 }

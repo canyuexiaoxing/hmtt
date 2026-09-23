@@ -4,8 +4,10 @@ import com.hmtt.article.mapper.ArticleInfoMapper;
 import com.hmtt.article.repository.ArticleReadCountRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 class ArticleReadCountServiceTest {
@@ -29,5 +31,16 @@ class ArticleReadCountServiceTest {
         when(mapper.selectReadCountById(1001L)).thenReturn(40L);
 
         assertThat(service.increment(1001L)).isEqualTo(40L);
+    }
+
+    @Test
+    void shouldNotRetryDatabaseFailureAsRedisFailure() {
+        when(repository.incrementIfPresent(1001L)).thenReturn(null);
+        when(mapper.selectReadCountById(1001L))
+                .thenThrow(new DataAccessResourceFailureException("mysql offline"));
+
+        assertThatThrownBy(() -> service.increment(1001L))
+                .isInstanceOf(DataAccessResourceFailureException.class);
+        verify(mapper, times(1)).selectReadCountById(1001L);
     }
 }

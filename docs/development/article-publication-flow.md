@@ -81,3 +81,5 @@
 每次成功读取详情后，用 Redis `hmtt:article:read:total:{id}` 累加一次 PV，并将文章 ID 加入 `hmtt:article:read:dirty`。总数 Key 每次阅读续期 7 天。默认每 30 秒最多同步 200 篇文章，MySQL 用 `GREATEST(read_count, 快照)` 避免重复任务增加计数；只有快照同步后总数未变化才清除 dirty 成员。
 
 在网关连续请求两次 `GET /api/v1/articles/{publicArticleId}`，第二次响应的 `readCount` 应比第一次多 1。列表 `GET /api/v1/articles?page=1&size=20` 读取 MySQL 持久化值，可能暂时落后；约 30 秒后查看 `article_info.read_count` 确认同步。自动化测试使用 `hmtt_article_test` 和 Redis DB 2，不清空开发库。
+
+本地验证记录（2026-09-23）：文章服务启动后，两次直接 HTTP 读取同一已有文章得到 `readCount=1、2`；经网关再读两次得到 `3、4`，列表正常返回 2 篇文章。等待同步周期后，MySQL 该文章 `read_count=4`。本次读取会真实增加这篇文章的 PV，没有删除或重建开发数据。Redis 断连降级和并发首次阅读由自动化测试覆盖，未停止共享 Redis 容器进行破坏性联调。

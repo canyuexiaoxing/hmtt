@@ -39,6 +39,7 @@ public class ArticleReadCountSyncJob {
                 Long snapshot = repository.getTotal(articleId);
                 if (snapshot == null) {
                     repository.removeDirty(articleId);
+                    log.warn("Removed orphan article read count marker: articleId={}", articleId);
                     continue;
                 }
                 mapper.updateReadCountMax(articleId, snapshot);

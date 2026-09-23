@@ -9,6 +9,7 @@ import com.hmtt.article.mapper.ArticleInfoMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
@@ -47,7 +48,7 @@ class ArticleDetailCacheServiceTest {
 
     @Test
     void shouldDeleteCorruptJsonAndReloadFromDatabase() {
-        when(values.get("hmtt:article:detail:1001")).thenReturn("{broken", null);
+        when(values.get("hmtt:article:detail:1001")).thenReturn("{broken", (String) null);
         when(values.setIfAbsent(eq("hmtt:article:detail:lock:1001"), anyString(), any())).thenReturn(true);
         when(mapper.selectOne(any())).thenReturn(published());
 
@@ -69,6 +70,16 @@ class ArticleDetailCacheServiceTest {
         when(redis.hasKey("hmtt:article:detail:empty:1001")).thenReturn(true);
         assertThatThrownBy(() -> service.getPublishedDetail(1001L)).isInstanceOf(ArticleNotFoundException.class);
         verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void shouldNotRetryDatabaseFailureAsRedisFailure() {
+        when(values.setIfAbsent(eq("hmtt:article:detail:lock:1001"), anyString(), any())).thenReturn(true);
+        when(mapper.selectOne(any())).thenThrow(new DataAccessResourceFailureException("mysql offline"));
+
+        assertThatThrownBy(() -> service.getPublishedDetail(1001L))
+                .isInstanceOf(DataAccessResourceFailureException.class);
+        verify(mapper, times(1)).selectOne(any());
     }
 
     private ArticleInfo published() {
