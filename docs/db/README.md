@@ -73,6 +73,8 @@ hmtt_search
 ```text
 hmtt_user       开发与手动联调
 hmtt_user_test  用户模块 Maven 自动化测试
+hmtt_article    开发与手动联调
+hmtt_article_test 文章模块 Maven 自动化测试
 hmtt_media      开发与手动联调
 hmtt_media_test Maven 自动化测试
 ```

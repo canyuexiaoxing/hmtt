@@ -22,17 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 验证公开文章查询接口只返回允许对外展示的文章。
  */
-@SpringBootTest(properties = {
-        "spring.cloud.nacos.config.enabled=false",
-        "spring.cloud.nacos.discovery.enabled=false",
-        "spring.datasource.url=jdbc:mysql://localhost:3306/hmtt_article?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true",
-        "spring.datasource.username=hmtt",
-        "spring.datasource.password=hmtt123456",
-        "spring.rabbitmq.host=localhost",
-        "spring.rabbitmq.port=5672",
-        "spring.rabbitmq.username=hmtt",
-        "spring.rabbitmq.password=hmtt123456"
-})
+@SpringBootTest
 @AutoConfigureMockMvc
 class ArticleControllerTest {
 

@@ -18,20 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 验证文章发布事件重复送达时，公开文章只会被创建一次。
  */
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = {
-                "spring.cloud.nacos.config.enabled=false",
-                "spring.cloud.nacos.discovery.enabled=false",
-                "spring.datasource.url=jdbc:mysql://localhost:3306/hmtt_article?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true",
-                "spring.datasource.username=hmtt",
-                "spring.datasource.password=hmtt123456",
-                "spring.rabbitmq.host=localhost",
-                "spring.rabbitmq.port=5672",
-                "spring.rabbitmq.username=hmtt",
-                "spring.rabbitmq.password=hmtt123456"
-        }
-)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class ArticlePublishedEventConsumerTest {
 
     @Autowired

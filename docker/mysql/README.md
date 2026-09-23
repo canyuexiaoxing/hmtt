@@ -9,6 +9,7 @@ MySQL 用于第一阶段的核心业务数据：
 - `hmtt_user`：用户服务数据库
 - `hmtt_user_test`：用户服务自动化测试专用数据库
 - `hmtt_article`：文章服务数据库
+- `hmtt_article_test`：文章服务自动化测试专用数据库
 - `hmtt_media`：自媒体稿件与审核服务数据库
 - `hmtt_media_test`：自媒体模块自动化测试专用数据库
 
@@ -111,6 +112,7 @@ password: hmtt123456
 hmtt_user
 hmtt_user_test
 hmtt_article
+hmtt_article_test
 hmtt_media
 hmtt_media_test
 ```
@@ -131,10 +133,11 @@ E:\workp\hmsc\docker\mysql\init\01-init-databases.sql
 hmtt_user
 hmtt_user_test
 hmtt_article
+hmtt_article_test
 hmtt_media
 hmtt_media_test
 hmtt 用户
-hmtt 用户对四个业务库的权限
+hmtt 用户对业务库和测试库的权限
 ```
 
 注意：MySQL 官方镜像只会在数据目录为空时执行 `/docker-entrypoint-initdb.d` 中的初始化脚本。

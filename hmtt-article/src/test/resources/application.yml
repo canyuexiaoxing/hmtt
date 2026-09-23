@@ -1,0 +1,31 @@
+spring:
+  profiles:
+    active: test
+  cloud:
+    nacos:
+      config:
+        enabled: false
+      discovery:
+        enabled: false
+  datasource:
+    url: jdbc:mysql://localhost:3306/hmtt_article_test?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: hmtt
+    password: hmtt123456
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: hmtt123456
+      database: 2
+  flyway:
+    enabled: true
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: hmtt
+    password: hmtt123456
+
+hmtt:
+  article:
+    read-count:
+      sync-delay: 1h
