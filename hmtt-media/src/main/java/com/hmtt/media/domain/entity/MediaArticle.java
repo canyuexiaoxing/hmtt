@@ -17,6 +17,7 @@ public class MediaArticle {
     private Long channelId;
     private String title;
     private String content;
+    private String contentFormat;
     private String status;
     private LocalDateTime submitTime;
     private LocalDateTime auditTime;
@@ -46,6 +47,8 @@ public class MediaArticle {
     public String getContent() { return content; }
     /** 设置稿件正文。 */
     public void setContent(String content) { this.content = content; }
+    public String getContentFormat() { return contentFormat; }
+    public void setContentFormat(String contentFormat) { this.contentFormat = contentFormat; }
     /** 获取当前稿件状态。 */
     public String getStatus() { return status; }
     /** 设置当前稿件状态。 */

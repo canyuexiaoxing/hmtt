@@ -5,17 +5,21 @@ import com.hmtt.article.domain.entity.ArticleInfo;
 import com.hmtt.article.mapper.ArticleInfoMapper;
 import com.hmtt.article.repository.ArticleReadCountRepository;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -40,7 +44,20 @@ class ArticleControllerTest {
     @Autowired
     private StringRedisTemplate redis;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     private final List<Long> articleIds = new ArrayList<>();
+    private Long testChannelId;
+
+    /** 每个用例创建独立频道，避免列表总数依赖测试库中其他历史记录。 */
+    @BeforeEach
+    void createIsolatedChannel() {
+        assertThat(jdbcTemplate.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("hmtt_article_test");
+        testChannelId = IdWorker.getId();
+        jdbcTemplate.update("INSERT INTO article_channel(id, name, enabled) VALUES (?, ?, 1)",
+                testChannelId, "test-" + testChannelId);
+    }
 
     @AfterEach
     void cleanUp() {
@@ -53,6 +70,9 @@ class ArticleControllerTest {
         if (!articleIds.isEmpty()) {
             articleInfoMapper.deleteByIds(articleIds);
         }
+        if (testChannelId != null) {
+            jdbcTemplate.update("DELETE FROM article_channel WHERE id = ?", testChannelId);
+        }
     }
 
     @Test
@@ -63,6 +83,7 @@ class ArticleControllerTest {
         mockMvc.perform(get("/api/v1/articles")
                         .param("page", "1")
                         .param("size", "10")
+                        .param("channelId", testChannelId.toString())
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -103,7 +124,7 @@ class ArticleControllerTest {
         article.setId(IdWorker.getId());
         article.setSourceMediaArticleId(IdWorker.getId());
         article.setAuthorId(2000000000000000001L);
-        article.setChannelId(1L);
+        article.setChannelId(testChannelId);
         article.setTitle(title);
         article.setContent("用于接口测试的文章正文。");
         article.setStatus(status);

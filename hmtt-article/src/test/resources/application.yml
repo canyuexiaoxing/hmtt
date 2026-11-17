@@ -20,10 +20,18 @@ spring:
   flyway:
     enabled: true
   rabbitmq:
+    virtual-host: hmtt_test
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     host: localhost
     port: 5672
     username: hmtt
     password: hmtt123456
+    listener:
+      simple:
+        auto-startup: false
 
 hmtt:
   article:

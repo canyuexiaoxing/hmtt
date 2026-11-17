@@ -103,6 +103,7 @@ public class MediaArticleController {
         command.setChannelId(request.getChannelId());
         command.setTitle(request.getTitle());
         command.setContent(request.getContent());
+        command.setContentFormat(request.getContentFormat());
         return command;
     }
 
@@ -111,6 +112,7 @@ public class MediaArticleController {
         command.setChannelId(request.getChannelId());
         command.setTitle(request.getTitle());
         command.setContent(request.getContent());
+        command.setContentFormat(request.getContentFormat());
         return command;
     }
 

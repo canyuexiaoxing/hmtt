@@ -3,12 +3,14 @@ package com.hmtt.article.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.hmtt.article.domain.entity.ArticleInfo;
+import com.hmtt.article.content.ArticleContentRenderer;
 import com.hmtt.article.domain.cache.CachedArticleDetail;
 import com.hmtt.article.domain.vo.ArticleDetailVO;
 import com.hmtt.article.domain.vo.ArticlePageVO;
 import com.hmtt.article.domain.vo.ArticleSummaryVO;
 import com.hmtt.article.mapper.ArticleInfoMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.List;
 
@@ -24,14 +26,23 @@ public class ArticleReadServiceImpl implements ArticleReadService {
     private final ArticleInfoMapper articleInfoMapper;
     private final ArticleDetailCacheService articleDetailCacheService;
     private final ArticleReadCountService articleReadCountService;
+    private final ArticleContentRenderer renderer;
 
     /** 注入列表查询、详情缓存和实时 PV 服务。 */
+    @Autowired
     public ArticleReadServiceImpl(ArticleInfoMapper articleInfoMapper,
                                   ArticleDetailCacheService articleDetailCacheService,
-                                  ArticleReadCountService articleReadCountService) {
+                                  ArticleReadCountService articleReadCountService, ArticleContentRenderer renderer) {
         this.articleInfoMapper = articleInfoMapper;
         this.articleDetailCacheService = articleDetailCacheService;
         this.articleReadCountService = articleReadCountService;
+        this.renderer = renderer;
+    }
+
+    public ArticleReadServiceImpl(ArticleInfoMapper articleInfoMapper,
+                                  ArticleDetailCacheService articleDetailCacheService,
+                                  ArticleReadCountService articleReadCountService) {
+        this(articleInfoMapper, articleDetailCacheService, articleReadCountService, new ArticleContentRenderer());
     }
 
     /** 分页返回已发布文章的轻量摘要。 */
@@ -58,7 +69,8 @@ public class ArticleReadServiceImpl implements ArticleReadService {
         long readCount = articleReadCountService.increment(articleId);
         return new ArticleDetailVO(
                 article.id(), article.authorId(), article.channelId(), article.title(),
-                article.content(), article.publishTime(), readCount
+                renderer.render(article.contentFormat(), article.content()), article.publishTime(), readCount,
+                article.contentFormat() == null ? "PLAIN_TEXT" : article.contentFormat()
         );
     }
 
@@ -68,7 +80,7 @@ public class ArticleReadServiceImpl implements ArticleReadService {
                 article.getId(),
                 article.getChannelId(),
                 article.getTitle(),
-                summarize(article.getContent()),
+                renderer.summary(article.getContentFormat(), article.getContent(), SUMMARY_MAX_LENGTH),
                 article.getPublishTime(),
                 article.getReadCount() == null ? 0L : article.getReadCount()
         );

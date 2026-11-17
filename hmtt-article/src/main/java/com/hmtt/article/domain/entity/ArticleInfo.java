@@ -18,6 +18,7 @@ public class ArticleInfo {
     private Long channelId;
     private String title;
     private String content;
+    private String contentFormat;
     private String status;
     private LocalDateTime publishTime;
     private Long readCount;
@@ -46,6 +47,8 @@ public class ArticleInfo {
     public String getContent() { return content; }
     /** 设置文章正文。 */
     public void setContent(String content) { this.content = content; }
+    public String getContentFormat() { return contentFormat; }
+    public void setContentFormat(String contentFormat) { this.contentFormat = contentFormat; }
     /** 获取公开状态。 */
     public String getStatus() { return status; }
     /** 设置公开状态。 */

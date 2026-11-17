@@ -121,3 +121,7 @@ mvn -pl hmtt-media,hmtt-article -am '-Dtest=MediaImageServiceTest,RichContentSer
 - 尚未验证真实 JPEG/WebP、接近 5 MiB 的有效图片、OSS 断网及限流降级、浏览器富文本页面和 CDN；不能据本记录声称这些场景通过。
 - 本次没有新增前端编辑器，没有合并 OSS 功能代码。正式合并前仍需代码审查及必要的完整回归。
 - 本机执行脚本、日志、进程清单与响应标识保存在各模块或工作树的 `target` 下，不作为源码提交，不包含密钥或登录 Token。
+
+## 7. 后续审查与复验
+
+同日已完成历史消息处理路径、测试隔离及图片边界修复，并通过最终全项目 237 个测试和真实 OSS 主链路复验。详见 [OSS 审查与消息治理记录](oss-review-and-messaging-recovery.md)，其中保留红绿测试、最新样本 ID、已解决和仍未验证的边界；本文件前文保留首次联调的原始结果。

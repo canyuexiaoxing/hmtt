@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.hmtt.media.audit.ContentAuditResult;
 import com.hmtt.media.audit.MediaContentAuditor;
+import com.hmtt.media.content.PreparedContent;
+import com.hmtt.media.content.RichContentService;
 import com.hmtt.media.domain.MediaArticleStatus;
 import com.hmtt.media.domain.dto.CreateMediaArticleCommand;
 import com.hmtt.media.domain.dto.UpdateMediaArticleCommand;
@@ -41,13 +43,15 @@ public class MediaArticleServiceImpl implements MediaArticleService {
     private final MediaAuditRecordMapper mediaAuditRecordMapper;
 
     private final MediaContentAuditor mediaContentAuditor;
+    private final RichContentService richContentService;
 
     /** 注入稿件、审核记录和内容审核依赖。 */
     public MediaArticleServiceImpl(MediaArticleMapper mediaArticleMapper, MediaAuditRecordMapper mediaAuditRecordMapper,
-                                   MediaContentAuditor mediaContentAuditor) {
+                                   MediaContentAuditor mediaContentAuditor, RichContentService richContentService) {
         this.mediaArticleMapper = mediaArticleMapper;
         this.mediaAuditRecordMapper = mediaAuditRecordMapper;
         this.mediaContentAuditor = mediaContentAuditor;
+        this.richContentService = richContentService;
     }
 
     /**
@@ -61,7 +65,9 @@ public class MediaArticleServiceImpl implements MediaArticleService {
         article.setAuthorId(authorId);
         article.setChannelId(command.getChannelId());
         article.setTitle(command.getTitle());
-        article.setContent(command.getContent());
+        PreparedContent prepared = richContentService.prepare(authorId, command.getContentFormat(), command.getContent());
+        article.setContent(prepared.content());
+        article.setContentFormat(formatOrPlainText(command.getContentFormat()));
         article.setStatus(MediaArticleStatus.DRAFT.name());
         article.setVersion(0);
         article.setDeleted(0);
@@ -81,6 +87,7 @@ public class MediaArticleServiceImpl implements MediaArticleService {
             throw new MediaArticleException("当前稿件状态不允许修改");
         }
 
+        PreparedContent prepared = richContentService.prepare(authorId, command.getContentFormat(), command.getContent());
         boolean updated = mediaArticleMapper.update(
                 null,
                 new LambdaUpdateWrapper<MediaArticle>()
@@ -91,7 +98,8 @@ public class MediaArticleServiceImpl implements MediaArticleService {
                         .eq(MediaArticle::getVersion, article.getVersion())
                         .set(MediaArticle::getChannelId, command.getChannelId())
                         .set(MediaArticle::getTitle, command.getTitle())
-                        .set(MediaArticle::getContent, command.getContent())
+                        .set(MediaArticle::getContent, prepared.content())
+                        .set(MediaArticle::getContentFormat, formatOrPlainText(command.getContentFormat()))
                         .set(MediaArticle::getVersion, article.getVersion() + 1)
         ) == 1;
         if (!updated) {
@@ -111,7 +119,10 @@ public class MediaArticleServiceImpl implements MediaArticleService {
             throw new MediaArticleException("当前稿件状态不允许提交审核");
         }
 
-        ContentAuditResult auditResult = mediaContentAuditor.audit(article.getTitle(), article.getContent());
+        PreparedContent prepared = richContentService.prepare(authorId, article.getContentFormat(), article.getContent());
+        ContentAuditResult auditResult = "RICH_HTML".equals(article.getContentFormat())
+                ? mediaContentAuditor.auditVisible(article.getTitle(), prepared.visibleText(), prepared.externalLinks())
+                : mediaContentAuditor.audit(article.getTitle(), article.getContent());
         if (auditResult.shouldReject()) {
             rejectByRules(authorId, article, currentStatus, auditResult.formatReasons());
             return;
@@ -175,7 +186,8 @@ public class MediaArticleServiceImpl implements MediaArticleService {
                 article.getAuditReason(),
                 article.getVersion(),
                 article.getCreatedTime(),
-                article.getUpdatedTime()
+                article.getUpdatedTime(),
+                article.getContentFormat()
         );
     }
 
@@ -191,6 +203,14 @@ public class MediaArticleServiceImpl implements MediaArticleService {
             throw new MediaArticleException("无权操作该稿件");
         }
         return article;
+    }
+
+    private String formatOrPlainText(String value) {
+        if (value == null) return "PLAIN_TEXT";
+        if (!"PLAIN_TEXT".equals(value) && !"RICH_HTML".equals(value)) {
+            throw new MediaArticleException("不支持的正文格式");
+        }
+        return value;
     }
 
     /** 将数据库状态文本转换为受限的状态枚举。 */

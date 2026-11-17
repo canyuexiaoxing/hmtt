@@ -20,6 +20,10 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:hmtt}
     password: ${RABBITMQ_PASSWORD:hmtt123456}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     listener:
       simple:
         default-requeue-rejected: false
@@ -33,6 +37,9 @@ spring:
       timeout: 3s
 
 hmtt:
+  oss:
+    region: cn-beijing
+    bucket: hmsccanyuexiaoxing
   article:
     cache:
       detail-ttl: 30m

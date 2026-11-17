@@ -7,7 +7,6 @@ import com.hmtt.media.domain.entity.MediaOutboxEvent;
 import com.hmtt.media.mapper.MediaOutboxEventMapper;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -31,12 +30,6 @@ public class OutboxEventPublisher {
         this.mediaOutboxEventMapper = mediaOutboxEventMapper;
         this.rabbitTemplate = rabbitTemplate;
         this.properties = properties;
-    }
-
-    /** 按固定间隔扫描并投递所有当前到期的事件。 */
-    @Scheduled(fixedDelayString = "${hmtt.media.outbox.fixed-delay-ms:1000}")
-    public void publishScheduledEvents() {
-        publishDueEvents();
     }
 
     /** 投递一个批次的到期事件，返回最终成功确认的数量。 */

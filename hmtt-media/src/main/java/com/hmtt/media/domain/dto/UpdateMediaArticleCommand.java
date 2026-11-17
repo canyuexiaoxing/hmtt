@@ -8,6 +8,7 @@ public class UpdateMediaArticleCommand {
     private Long channelId;
     private String title;
     private String content;
+    private String contentFormat;
 
     /** 获取修改后的频道 ID。 */
     public Long getChannelId() { return channelId; }
@@ -26,4 +27,6 @@ public class UpdateMediaArticleCommand {
 
     /** 设置修改后的正文。 */
     public void setContent(String content) { this.content = content; }
+    public String getContentFormat() { return contentFormat; }
+    public void setContentFormat(String contentFormat) { this.contentFormat = contentFormat; }
 }

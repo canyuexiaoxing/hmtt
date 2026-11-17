@@ -1,7 +1,13 @@
 server:
   port: 51802
+  tomcat:
+    max-swallow-size: 6MB
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/hmtt_media?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -34,6 +40,9 @@ spring:
       mandatory: true
 
 hmtt:
+  oss:
+    region: cn-beijing
+    bucket: hmsccanyuexiaoxing
   media:
     outbox:
       fixed-delay-ms: 1000

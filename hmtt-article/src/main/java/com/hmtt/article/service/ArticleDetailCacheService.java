@@ -154,7 +154,8 @@ public class ArticleDetailCacheService {
             throw new ArticleNotFoundException("文章不存在或暂不可阅读");
         }
         CachedArticleDetail detail = new CachedArticleDetail(article.getId(), article.getAuthorId(),
-                article.getChannelId(), article.getTitle(), article.getContent(), article.getPublishTime());
+                article.getChannelId(), article.getTitle(), article.getContent(), article.getPublishTime(),
+                article.getContentFormat());
         if (cacheResult) {
             try {
                 long jitter = properties.getCache().getDetailTtlJitter().toSeconds();

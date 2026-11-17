@@ -1,0 +1,75 @@
+### 私有图片完整链路：在本机私有环境文件中设置账号和 sampleImagePath，不填写 OSS 密钥。
+@baseUrl = http://localhost:51800
+
+### 作者登录，保存本轮上传与投稿使用的 Access Token。
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "{{devPhone}}",
+  "password": "{{devPassword}}"
+}
+
+> {% client.global.set("authorAccessToken", response.body.data.accessToken); %}
+
+### 审核员登录；作者与审核员 Token 分开保存。
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "{{auditorPhone}}",
+  "password": "{{auditorPassword}}"
+}
+
+> {% client.global.set("auditorAccessToken", response.body.data.accessToken); %}
+
+### 作者上传不超过 5 MiB 的有效 JPEG/PNG/WebP 图片；此示例选择 PNG。
+# @name uploadImage
+POST {{baseUrl}}/api/v1/media/images
+Authorization: Bearer {{authorAccessToken}}
+Content-Type: multipart/form-data; boundary=ImageBoundary
+
+--ImageBoundary
+Content-Disposition: form-data; name="file"; filename="sample.png"
+Content-Type: image/png
+
+< {{sampleImagePath}}
+--ImageBoundary--
+
+> {% client.global.set("uploadedImageId", response.body.data); %}
+
+### 只有图片所有者可以预览尚未发布的图片。
+GET {{baseUrl}}/api/v1/media/images/{{uploadedImageId}}
+Authorization: Bearer {{authorAccessToken}}
+
+### 发布前匿名读图应返回 404。
+GET {{baseUrl}}/api/v1/articles/images/{{uploadedImageId}}
+
+### 保存富文本草稿；正文引用图片 ID，不传 OSS URL。
+# @name createRichDraft
+POST {{baseUrl}}/api/v1/media/articles
+Authorization: Bearer {{authorAccessToken}}
+Content-Type: application/json
+
+{
+  "channelId": 1,
+  "title": "私有图片发布联调",
+  "contentFormat": "RICH_HTML",
+  "content": "<p>验证私有图片发布：<img data-hmtt-image-id='{{uploadedImageId}}'></p>"
+}
+
+> {% client.global.set("mediaArticleId", response.body.data.id); %}
+
+### 作者提交审核。
+POST {{baseUrl}}/api/v1/media/articles/{{mediaArticleId}}/submit
+Authorization: Bearer {{authorAccessToken}}
+
+### 审核员通过审核，触发 Outbox 与 RabbitMQ 异步发布。
+POST {{baseUrl}}/api/v1/media/admin/articles/{{mediaArticleId}}/approve
+Authorization: Bearer {{auditorAccessToken}}
+
+### 等待消费完成后，在公开列表中查找新文章；公开文章 ID 与稿件 ID 不同。
+GET {{baseUrl}}/api/v1/articles?page=1&size=20
+
+### 发布后匿名读图应返回 200、image/png、inline，且文件与原图一致。
+GET {{baseUrl}}/api/v1/articles/images/{{uploadedImageId}}

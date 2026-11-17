@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hmtt.media.domain.MediaArticleStatus;
+import com.hmtt.media.content.RichContentService;
 import com.hmtt.media.domain.OutboxEventStatus;
 import com.hmtt.media.domain.dto.ReviewMediaArticleCommand;
 import com.hmtt.media.domain.entity.MediaArticle;
@@ -36,16 +37,18 @@ public class MediaArticleReviewServiceImpl implements MediaArticleReviewService 
     private final MediaAuditRecordMapper mediaAuditRecordMapper;
     private final MediaOutboxEventMapper mediaOutboxEventMapper;
     private final ObjectMapper objectMapper;
+    private final RichContentService richContentService;
 
     /** 注入审核所需的数据访问组件和 JSON 序列化器。 */
     public MediaArticleReviewServiceImpl(MediaArticleMapper mediaArticleMapper,
                                          MediaAuditRecordMapper mediaAuditRecordMapper,
                                          MediaOutboxEventMapper mediaOutboxEventMapper,
-                                         ObjectMapper objectMapper) {
+                                         ObjectMapper objectMapper, RichContentService richContentService) {
         this.mediaArticleMapper = mediaArticleMapper;
         this.mediaAuditRecordMapper = mediaAuditRecordMapper;
         this.mediaOutboxEventMapper = mediaOutboxEventMapper;
         this.objectMapper = objectMapper;
+        this.richContentService = richContentService;
     }
 
     /**
@@ -144,7 +147,9 @@ public class MediaArticleReviewServiceImpl implements MediaArticleReviewService 
                 article.getChannelId(),
                 article.getTitle(),
                 article.getContent(),
-                publishedTime
+                publishedTime,
+                article.getContentFormat() == null ? "PLAIN_TEXT" : article.getContentFormat(),
+                richContentService.prepare(article.getAuthorId(), article.getContentFormat(), article.getContent()).images()
         );
         try {
             return objectMapper.writeValueAsString(event);

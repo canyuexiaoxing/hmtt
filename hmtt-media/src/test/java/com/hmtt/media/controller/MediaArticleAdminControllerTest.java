@@ -6,6 +6,7 @@ import com.hmtt.media.mapper.MediaArticleMapper;
 import com.hmtt.media.mapper.MediaAuditRecordMapper;
 import com.hmtt.media.mapper.MediaOutboxEventMapper;
 import com.hmtt.media.mapper.MediaSensitiveWordMapper;
+import com.hmtt.media.mapper.MediaImageMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -22,7 +23,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 验证只有审核员可以调用人工审核接口。
  */
-@WebMvcTest(properties = "spring.cloud.nacos.config.import-check.enabled=false")
+@WebMvcTest(controllers = MediaArticleAdminController.class,
+        properties = "spring.cloud.nacos.config.import-check.enabled=false")
 @Import(com.hmtt.media.security.CurrentPrincipalResolver.class)
 class MediaArticleAdminControllerTest {
 
@@ -46,6 +48,9 @@ class MediaArticleAdminControllerTest {
 
     @MockitoBean
     private MediaSensitiveWordMapper mediaSensitiveWordMapper;
+
+    @MockitoBean
+    private MediaImageMapper mediaImageMapper;
 
     @Test
     void shouldRejectApproveRequestFromNormalUser() throws Exception {

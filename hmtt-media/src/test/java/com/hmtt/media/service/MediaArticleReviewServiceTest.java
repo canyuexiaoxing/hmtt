@@ -14,6 +14,9 @@ import com.hmtt.media.exception.MediaArticleException;
 import com.hmtt.media.mapper.MediaArticleMapper;
 import com.hmtt.media.mapper.MediaAuditRecordMapper;
 import com.hmtt.media.mapper.MediaOutboxEventMapper;
+import com.hmtt.media.mapper.MediaImageMapper;
+import com.hmtt.media.image.MediaImage;
+import com.hmtt.model.event.ArticlePublishedEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,7 +61,11 @@ class MediaArticleReviewServiceTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private MediaImageMapper mediaImageMapper;
+
     private final List<Long> testArticleIds = new ArrayList<>();
+    private final List<Long> testImageIds = new ArrayList<>();
 
     @AfterEach
     void cleanUp() {
@@ -72,6 +79,9 @@ class MediaArticleReviewServiceTest {
                             .in(MediaAuditRecord::getMediaArticleId, testArticleIds)
             );
             mediaArticleMapper.deleteByIds(testArticleIds);
+        }
+        if (!testImageIds.isEmpty()) {
+            mediaImageMapper.deleteByIds(testImageIds);
         }
     }
 
@@ -118,6 +128,41 @@ class MediaArticleReviewServiceTest {
         assertThat(outboxEvent.getStatus()).isEqualTo(OutboxEventStatus.PENDING.name());
         JsonNode payload = objectMapper.readTree(outboxEvent.getPayload());
         assertThat(payload.path("sourceMediaArticleId").asLong()).isEqualTo(article.getId());
+    }
+
+    /** 审核事件必须保留图片完整快照，并对正文中重复引用的同一图片去重。 */
+    @Test
+    void shouldIncludeOwnedImageSnapshotInSerializedOutboxEvent() throws Exception {
+        MediaImage image = new MediaImage();
+        image.setId(IdWorker.getId());
+        image.setOwnerId(AUTHOR_ID);
+        image.setObjectKey("media/" + AUTHOR_ID + "/" + image.getId());
+        image.setContentType("image/png");
+        image.setSizeBytes(69L);
+        image.setStatus("READY");
+        mediaImageMapper.insert(image);
+        testImageIds.add(image.getId());
+        MediaArticle article = persistPendingArticle();
+        article.setContentFormat("RICH_HTML");
+        article.setContent("<p>图片正文</p><img data-hmtt-image-id='" + image.getId()
+                + "'><img data-hmtt-image-id='" + image.getId() + "'>");
+        mediaArticleMapper.updateById(article);
+
+        mediaArticleReviewService.approve(AUDITOR_ID, article.getId());
+
+        MediaOutboxEvent outbox = mediaOutboxEventMapper.selectOne(new LambdaQueryWrapper<MediaOutboxEvent>()
+                .eq(MediaOutboxEvent::getAggregateId, article.getId()));
+        ArticlePublishedEvent event = objectMapper.readValue(outbox.getPayload(), ArticlePublishedEvent.class);
+        assertThat(event.eventId()).isEqualTo(outbox.getId());
+        assertThat(event.sourceMediaArticleId()).isEqualTo(article.getId());
+        assertThat(event.authorId()).isEqualTo(AUTHOR_ID);
+        assertThat(event.contentFormat()).isEqualTo("RICH_HTML");
+        assertThat(event.images()).hasSize(1);
+        assertThat(event.images().get(0).imageId()).isEqualTo(image.getId());
+        assertThat(event.images().get(0).objectKey()).isEqualTo(image.getObjectKey());
+        assertThat(event.images().get(0).contentType()).isEqualTo("image/png");
+        assertThat(event.images().get(0).sizeBytes()).isEqualTo(69L);
+        assertThat(outbox.getStatus()).isEqualTo("PENDING");
     }
 
     @Test

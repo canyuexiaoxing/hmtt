@@ -1,6 +1,7 @@
 package com.hmtt.article.exception;
 
 import com.hmtt.common.web.Result;
+import com.hmtt.article.image.ArticleImageUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Result<Void>> handleNotFound(ArticleNotFoundException exception) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(Result.failure(HttpStatus.NOT_FOUND.value(), exception.getMessage()));
+    }
+
+    @ExceptionHandler(ArticleImageUnavailableException.class)
+    public ResponseEntity<Result<Void>> handleImageUnavailable(ArticleImageUnavailableException exception) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Result.failure(HttpStatus.SERVICE_UNAVAILABLE.value(), exception.getMessage()));
     }
 
     /** 处理客户端提供的非法分页参数。 */

@@ -1,5 +1,21 @@
 # 黑马头条 API 接口文档
 
+## 私有图片与富文本
+
+私有 Bucket `hmsccanyuexiaoxing` 位于 `cn-beijing`，保持“私有”和“阻止公共访问”。media 和 article 服务的运行环境分别设置 `OSS_ACCESS_KEY_ID`、`OSS_ACCESS_KEY_SECRET`；不要把凭据写入 Nacos、Git 或 HTTP 请求文件。RAM 身份只需该 Bucket 对象的 PutObject/GetObject 权限。测试 profile 使用本地桩，不访问 OSS。
+
+| 接口 | 身份 | 输入 | 输出 |
+| --- | --- | --- | --- |
+| `POST /api/v1/media/images` | 作者 Bearer Token | `multipart/form-data`，字段 `file`；有效 JPEG/PNG/WebP，单图不超过 5 MiB | `Result<Long>`，`data` 为图片 ID；空文件、格式/MIME 错误 400，multipart 超限 413，存储不可用 503 |
+| `GET /api/v1/media/images/{imageId}` | 图片所属作者 Bearer Token | 路径图片 ID | 原图字节流，`Content-Type` 为图片 MIME，`Cache-Control: no-store`；无权 403，存储不可用 503 |
+| `GET /api/v1/articles/images/{imageId}` | 匿名 | 已发布文章关联的图片 ID | 原图字节流，`Content-Disposition: inline`；未发布或未关联 404、OSS 不可用 503 |
+
+创建/修改稿件可增加 `"contentFormat":"RICH_HTML"`。省略时为 `PLAIN_TEXT`。富文本只允许安全标签和 `<img data-hmtt-image-id="图片ID">`；不要传 OSS URL 或 `src`。服务端校验图片归属与上传状态，审核通过后公开文章详情才会渲染出稳定站内 `src`。列表摘要只包含可见文字。图片不能公开时，公开图片接口始终返回 404。编辑器应使用作者预览接口显示尚未发布的图片，并携带 Bearer Token。
+
+上传会实际解析并解码图片，像素总数不得超过 1600 万；仅有正确文件头的截断文件也会被拒绝。富文本规范化后的正文同样受 50000 字符限制，图片 ID 规范化为正整数十进制字符串。超限上传的 413 采用统一 `Result` 错误结构；图片传输已开始后发生连接中断时不能再追加 JSON，只终止传输并释放流。
+
+本地顺序：作者登录、上传图片、创建富文本草稿、提交审核、审核员通过、从公开列表取文章 ID、匿名读取详情与其中的图片地址。旧文章按纯文本处理。AccessKey 泄露时应在阿里云控制台轮换，而不是只从本地文件删除。
+
 ## 1. 使用约定
 
 ### 1.1 基础地址

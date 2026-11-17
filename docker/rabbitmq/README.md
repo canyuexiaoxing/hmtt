@@ -1,5 +1,27 @@
 # RabbitMQ 本地环境
 
+## 自动化测试必须隔离消息
+
+开发服务使用默认 vhost `/`；media/article 自动化测试使用 `hmtt_test`。它们在同一 RabbitMQ 实例中，但交换机、队列和消息互相隔离，不需要再部署一个容器。账号 `hmtt` 需要单独获得测试 vhost 的权限。
+
+RabbitMQ 容器启动后，在项目根目录执行一次（可重复执行）：
+
+```powershell
+.\docker\rabbitmq\init-test-vhost.ps1
+```
+
+测试 YAML 显式指定 `spring.rabbitmq.virtual-host: hmtt_test`。Outbox 集成测试在发送前检查实际连接的 vhost，普通媒体测试用 `hmtt.media.outbox.scheduling-enabled: false` 关闭自动投递；只有投递器测试主动发送完整的测试事件。Redis 测试分别使用 user DB 1、article DB 2、media DB 3，开发环境使用 DB 0。
+
+只建一个临时队列不足以隔离：同一交换机下相同 routing key 会将副本同时路由到持久化业务队列。过去测试消息缺少 authorId，能触发文章服务的数据库非空约束错误；原先“临时队列已完全解决抢消费问题”的解释不完整。
+
+## 文章事件的失败保留
+
+文章服务保留原有 `hmtt.article.published` 业务队列，另声明持久化交换机 `hmtt.article.failures` 和队列 `hmtt.article.published.failed`，路由键为 `article.published.failed`。这采用应用端确认重投，不依赖为旧队列追加 DLX 参数，也不要求删除、重建已有队列。
+
+永久非法事件直接保留；其他消费异常最多尝试 3 次，退避 100/200ms。恢复器复制消息原文并强制持久化，等待 publisher confirm，同时检查 mandatory return；副本未确认则要求原消息重新入队。失败头只包含安全原因分类和原始路由，不附 SQL、对象路径、堆栈或密钥。
+
+在管理页面切换到对应 vhost 查看失败队列数量。失败保留不是自动修复：排查数据与服务原因后，按来源稿件/事件 ID 受控重放，并核对幂等落库结果；本阶段没有提供自动重放管理 API。不要 purge 失败队列，也不要把测试 vhost 的消息转入开发 vhost。已经被拒绝且没有副本的历史消息，不能由新建队列恢复。
+
 这个目录记录黑马头条项目本地开发使用的 RabbitMQ 容器配置。
 
 ## 基本信息

@@ -1,15 +1,25 @@
 spring:
+  profiles:
+    active: test
   rabbitmq:
     host: localhost
     port: 5672
     username: hmtt
     password: hmtt123456
+    virtual-host: hmtt_test
     publisher-confirm-type: correlated
     publisher-returns: true
     template:
       mandatory: true
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: hmtt123456
+      database: 3
 
 hmtt:
   media:
     outbox:
+      scheduling-enabled: false
       fixed-delay-ms: 60000

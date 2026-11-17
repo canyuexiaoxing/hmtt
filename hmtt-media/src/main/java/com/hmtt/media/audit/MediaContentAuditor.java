@@ -41,6 +41,16 @@ public class MediaContentAuditor {
         return new ContentAuditResult(List.copyOf(rejectReasons));
     }
 
+    public ContentAuditResult auditVisible(String title, String visibleText, int externalLinks) {
+        List<String> reasons = new ArrayList<>();
+        validateBasicRules(title, visibleText, reasons);
+        if (externalLinks > MAX_EXTERNAL_LINK_COUNT && countExternalLinks(visibleText) <= MAX_EXTERNAL_LINK_COUNT) {
+            reasons.add("正文外链数量不能超过" + MAX_EXTERNAL_LINK_COUNT + "个");
+        }
+        matchBlockingSensitiveWords(title, visibleText, reasons);
+        return new ContentAuditResult(List.copyOf(reasons));
+    }
+
     /** 检查标题、正文、联系方式和外链等固定规则。 */
     private void validateBasicRules(String title, String content, List<String> rejectReasons) {
         if (title == null || title.isBlank()) {

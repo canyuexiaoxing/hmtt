@@ -8,6 +8,7 @@ public class UpdateMediaArticleRequest {
     private Long channelId;
     private String title;
     private String content;
+    private String contentFormat;
 
     public Long getChannelId() {
         return channelId;
@@ -32,4 +33,6 @@ public class UpdateMediaArticleRequest {
     public void setContent(String content) {
         this.content = content;
     }
+    public String getContentFormat() { return contentFormat; }
+    public void setContentFormat(String contentFormat) { this.contentFormat = contentFormat; }
 }

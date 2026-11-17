@@ -12,6 +12,11 @@ public record ArticleDetailVO(
         String title,
         String content,
         LocalDateTime publishTime,
-        long readCount
+        long readCount,
+        String contentFormat
 ) {
+    public ArticleDetailVO(Long id, Long authorId, Long channelId, String title, String content,
+                           LocalDateTime publishTime, long readCount) {
+        this(id, authorId, channelId, title, content, publishTime, readCount, "PLAIN_TEXT");
+    }
 }

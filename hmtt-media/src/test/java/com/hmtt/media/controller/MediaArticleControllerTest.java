@@ -8,6 +8,7 @@ import com.hmtt.media.mapper.MediaArticleMapper;
 import com.hmtt.media.mapper.MediaAuditRecordMapper;
 import com.hmtt.media.mapper.MediaOutboxEventMapper;
 import com.hmtt.media.mapper.MediaSensitiveWordMapper;
+import com.hmtt.media.mapper.MediaImageMapper;
 import com.hmtt.media.service.MediaArticleService;
 import com.hmtt.media.service.MediaArticleReviewService;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 验证作者稿件接口只从网关注入的身份头读取调用人。
  */
-@WebMvcTest(properties = "spring.cloud.nacos.config.import-check.enabled=false")
+@WebMvcTest(controllers = MediaArticleController.class,
+        properties = "spring.cloud.nacos.config.import-check.enabled=false")
 @Import(com.hmtt.media.security.CurrentPrincipalResolver.class)
 class MediaArticleControllerTest {
 
@@ -55,6 +57,9 @@ class MediaArticleControllerTest {
 
     @MockitoBean
     private MediaSensitiveWordMapper mediaSensitiveWordMapper;
+
+    @MockitoBean
+    private MediaImageMapper mediaImageMapper;
 
     @Test
     void shouldCreateDraftForCurrentUserFromTrustedHeaders() throws Exception {
